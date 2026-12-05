@@ -1136,31 +1136,43 @@ func ReverseProxyHandleSetHostname(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	//Remove the old endpoint from runtime
-	err = dynamicProxyRouter.RemoveProxyEndpointByRootname(originalRootnameOrMatchingDomain)
-	if err != nil {
-		utils.SendErrorResponse(w, err.Error())
-		return
-	}
-	ddosProtectionManager.RemoveDomain(originalRootnameOrMatchingDomain)
-
-	//Remove the config from file
+	//Snapshot and remove the old config before changing the running route.
 	err = RemoveReverseProxyConfig(originalRootnameOrMatchingDomain)
 	if err != nil {
 		utils.SendErrorResponse(w, err.Error())
 		return
 	}
 
-	//Add the new endpoint to runtime
-	if err := dynamicProxyRouter.AddProxyRouteToRuntime(readyRoutingRule); err != nil {
+	if err := ept.Remove(); err != nil {
+		if saveErr := SaveReverseProxyConfig(ept); saveErr != nil {
+			SystemWideLogger.PrintAndLog("proxy-config", "Unable to restore the previous proxy config after hostname update failed", saveErr)
+		}
 		utils.SendErrorResponse(w, err.Error())
 		return
 	}
-	ddosProtectionManager.ResumeAutoUnblock(newEndpoint)
 
-	//Save it to file
-	SaveReverseProxyConfig(newEndpoint)
+	if err := dynamicProxyRouter.AddProxyRouteToRuntime(readyRoutingRule); err != nil {
+		ept.UpdateToRuntime()
+		if saveErr := SaveReverseProxyConfig(ept); saveErr != nil {
+			SystemWideLogger.PrintAndLog("proxy-config", "Unable to restore the previous proxy config after hostname update failed", saveErr)
+		}
+		utils.SendErrorResponse(w, err.Error())
+		return
+	}
 
+	if err := SaveReverseProxyConfig(readyRoutingRule); err != nil {
+		readyRoutingRule.Remove()
+		ept.UpdateToRuntime()
+		if saveErr := SaveReverseProxyConfig(ept); saveErr != nil {
+			SystemWideLogger.PrintAndLog("proxy-config", "Unable to restore the previous proxy config after hostname update failed", saveErr)
+		}
+		utils.SendErrorResponse(w, "unable to save renamed proxy rule")
+		return
+	}
+	ddosProtectionManager.RemoveDomain(originalRootnameOrMatchingDomain)
+	ddosProtectionManager.ResumeAutoUnblock(readyRoutingRule)
+
+	dynamicProxyRouter.UpdateSecondaryListeners()
 	//Update uptime monitor targets
 	UpdateUptimeMonitorTargets()
 
@@ -1178,21 +1190,28 @@ func DeleteProxyEndpoint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	//Remove the config from runtime
-	err = dynamicProxyRouter.RemoveProxyEndpointByRootname(ep)
+	target, err := dynamicProxyRouter.LoadProxy(ep)
 	if err != nil {
 		utils.SendErrorResponse(w, err.Error())
 		return
 	}
-	ddosProtectionManager.RemoveDomain(ep)
 
-	//Remove the config from file
+	//Create the rollback snapshot and remove the config before removing the route.
 	err = RemoveReverseProxyConfig(ep)
 	if err != nil {
 		utils.SendErrorResponse(w, err.Error())
 		return
 	}
+	if err := target.Remove(); err != nil {
+		if saveErr := SaveReverseProxyConfig(target); saveErr != nil {
+			SystemWideLogger.PrintAndLog("proxy-config", "Unable to restore the previous proxy config after deletion failed", saveErr)
+		}
+		utils.SendErrorResponse(w, err.Error())
+		return
+	}
+	ddosProtectionManager.RemoveDomain(ep)
 
+	dynamicProxyRouter.UpdateSecondaryListeners()
 	//Update uptime monitor
 	UpdateUptimeMonitorTargets()
 
@@ -1993,6 +2012,9 @@ func ReverseProxyListDetail(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		targetEndpoint := dynamicproxy.CopyEndpoint(endpointRaw.(*dynamicproxy.ProxyEndpoint))
+		if !requireDomainAccess(w, r, targetEndpoint.RootOrMatchingDomain) {
+			return
+		}
 		redactProxyLDAPSecret(targetEndpoint)
 		js, _ := json.Marshal(targetEndpoint)
 		utils.SendJSONResponse(w, string(js))
@@ -2008,9 +2030,13 @@ func ReverseProxyListDetail(w http.ResponseWriter, r *http.Request) {
 
 // List all tags used in the proxy rules
 func ReverseProxyListTags(w http.ResponseWriter, r *http.Request) {
+	username, _ := authAgent.GetUsernameFromRequest(r)
 	results := []string{}
 	dynamicProxyRouter.ProxyEndpoints.Range(func(key, value interface{}) bool {
 		thisEndpoint := value.(*dynamicproxy.ProxyEndpoint)
+		if !authAgent.UserCanAccessDomain(username, thisEndpoint.RootOrMatchingDomain) {
+			return true
+		}
 		for _, tag := range thisEndpoint.Tags {
 			if !utils.StringInArray(results, tag) {
 				results = append(results, tag)
@@ -2083,6 +2109,18 @@ func ReverseProxyList(w http.ResponseWriter, r *http.Request) {
 type proxyEndpointListItem struct {
 	*dynamicproxy.ProxyEndpoint
 	DomainGroup string `json:"domainGroup"`
+}
+
+// Alias the endpoint so its MarshalJSON method does not omit DomainGroup.
+func (item proxyEndpointListItem) MarshalJSON() ([]byte, error) {
+	type ProxyEndpointJSON dynamicproxy.ProxyEndpoint
+	return json.Marshal(struct {
+		*ProxyEndpointJSON
+		DomainGroup string `json:"domainGroup"`
+	}{
+		ProxyEndpointJSON: (*ProxyEndpointJSON)(item.ProxyEndpoint),
+		DomainGroup:       item.DomainGroup,
+	})
 }
 
 func proxyDomainGroup(host string) string {

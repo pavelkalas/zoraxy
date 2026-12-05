@@ -363,18 +363,22 @@ func (m *ddosProtectionManagerType) UpdateSettings(endpoint *dynamicproxy.ProxyE
 	return nil
 }
 
-func (m *ddosProtectionManagerType) SetManualUnderAttack(endpoint *dynamicproxy.ProxyEndpoint, enabled bool) error {
+func (m *ddosProtectionManagerType) SetManualUnderAttack(endpoint *dynamicproxy.ProxyEndpoint, enabled bool, message string) error {
+	if !enabled {
+		message = ""
+	}
 	state := m.stateFor(endpoint.RootOrMatchingDomain)
 	state.mu.Lock()
 	defer state.mu.Unlock()
 
 	previous := endpoint.IsUnderAttack()
+	previousMessage := endpoint.GetUnderAttackMessage()
 	previousSettings := endpoint.GetDDoSProtectionSettings()
-	endpoint.SetUnderAttack(enabled)
+	endpoint.SetUnderAttackWithMessage(enabled, message)
 	previousSettings.BlockedUntil = 0
 	endpoint.SetDDoSProtectionSettings(previousSettings)
 	if err := SaveReverseProxyConfig(endpoint); err != nil {
-		endpoint.SetUnderAttack(previous)
+		endpoint.SetUnderAttackWithMessage(previous, previousMessage)
 		endpoint.SetDDoSProtectionSettings(previousSettings)
 		return err
 	}

@@ -1,0 +1,165 @@
+<div class="standardContainer">
+    <div class="ui basic segment">
+        <h2>Audit &amp; Configuration Backups</h2>
+        <p>Review administrative changes and compare or restore automatically captured HTTP proxy configuration snapshots.</p>
+    </div>
+
+    <div class="ui segment">
+        <div class="ui grid">
+            <div class="twelve wide column">
+                <h3 class="ui header">Administrative audit log</h3>
+                <p>Records the actor, action, target, time and result for proxy, permission, user and realm changes. Sensitive form values are not stored.</p>
+            </div>
+            <div class="four wide right aligned column">
+                <button class="ui basic button" type="button" onclick="loadAdminAuditEvents();"><i class="refresh icon"></i> Refresh</button>
+            </div>
+        </div>
+        <div class="tableScrollWrapper">
+            <table class="ui very compact celled table">
+                <thead>
+                    <tr><th>Time (UTC)</th><th>Actor</th><th>Action</th><th>Target</th><th>Result</th></tr>
+                </thead>
+                <tbody id="adminAuditEvents">
+                    <tr><td colspan="5">Loading audit events...</td></tr>
+                </tbody>
+            </table>
+        </div>
+        <small>Up to 5,000 recent events are retained.</small>
+    </div>
+
+    <div class="ui segment">
+        <div class="ui grid">
+            <div class="twelve wide column">
+                <h3 class="ui header">HTTP proxy snapshots</h3>
+                <p>A snapshot is created before an existing proxy rule is changed or deleted. Up to 50 snapshots per rule and 1,000 overall are retained. Restore changes the running proxy configuration.</p>
+            </div>
+            <div class="four wide right aligned column">
+                <button class="ui basic button" type="button" onclick="loadProxySnapshots();"><i class="refresh icon"></i> Refresh</button>
+            </div>
+        </div>
+        <div class="tableScrollWrapper">
+            <table class="ui very compact celled table">
+                <thead>
+                    <tr><th>Snapshot time (UTC)</th><th>Proxy rule</th><th>Actions</th></tr>
+                </thead>
+                <tbody id="proxySnapshots">
+                    <tr><td colspan="3">Loading snapshots...</td></tr>
+                </tbody>
+            </table>
+        </div>
+        <div id="proxySnapshotComparison" class="ui message" hidden></div>
+    </div>
+</div>
+
+<script>
+    function adminOpsEscape(value) {
+        return $("<div>").text(value == null ? "" : String(value)).html();
+    }
+
+    function loadAdminAuditEvents() {
+        $("#adminAuditEvents").html('<tr><td colspan="5">Loading audit events...</td></tr>');
+        $.getJSON("/api/admin/audit?limit=250", function(events) {
+            if (events && events.error) {
+                $("#adminAuditEvents").html('<tr><td colspan="5"></td></tr>');
+                $("#adminAuditEvents td").text(events.error);
+                return;
+            }
+            if (!Array.isArray(events) || events.length === 0) {
+                $("#adminAuditEvents").html('<tr><td colspan="5">No audit events recorded yet.</td></tr>');
+                return;
+            }
+            var rows = events.map(function(event) {
+                var resultClass = event.result === "success" ? "green" : "red";
+                return '<tr><td>' + adminOpsEscape(event.timestamp) + '</td>' +
+                    '<td>' + adminOpsEscape(event.actor) + '</td>' +
+                    '<td>' + adminOpsEscape(event.action) + '</td>' +
+                    '<td>' + adminOpsEscape(event.target || "—") + '</td>' +
+                    '<td><span class="ui tiny ' + resultClass + ' label">' + adminOpsEscape(event.result) + '</span></td></tr>';
+            });
+            $("#adminAuditEvents").html(rows.join(""));
+        }).fail(function() {
+            $("#adminAuditEvents").html('<tr><td colspan="5">Unable to load audit events.</td></tr>');
+        });
+    }
+
+    function loadProxySnapshots() {
+        $("#proxySnapshots").html('<tr><td colspan="3">Loading snapshots...</td></tr>');
+        $.getJSON("/api/admin/proxyBackups/list", function(snapshots) {
+            if (snapshots && snapshots.error) {
+                $("#proxySnapshots").html('<tr><td colspan="3"></td></tr>');
+                $("#proxySnapshots td").text(snapshots.error);
+                return;
+            }
+            if (!Array.isArray(snapshots) || snapshots.length === 0) {
+                $("#proxySnapshots").html('<tr><td colspan="3">No snapshots yet. A snapshot is created before a saved rule is changed or removed.</td></tr>');
+                return;
+            }
+            var rows = snapshots.map(function(snapshot) {
+                var id = adminOpsEscape(snapshot.id);
+                var encodedDomain = encodeURIComponent(snapshot.domain);
+                return '<tr><td>' + adminOpsEscape(snapshot.createdAt) + '</td>' +
+                    '<td>' + adminOpsEscape(snapshot.domain) + '</td>' +
+                    '<td class="collapsing">' +
+                    '<button type="button" class="ui tiny basic button" data-snapshot-id="' + id + '" onclick="compareProxySnapshot(this);"><i class="exchange icon"></i> Compare</button> ' +
+                    '<button type="button" class="ui tiny orange button" data-snapshot-id="' + id + '" data-snapshot-domain="' + encodedDomain + '" onclick="restoreProxySnapshot(this);"><i class="undo icon"></i> Restore</button>' +
+                    '</td></tr>';
+            });
+            $("#proxySnapshots").html(rows.join(""));
+        }).fail(function() {
+            $("#proxySnapshots").html('<tr><td colspan="3">Unable to load proxy snapshots.</td></tr>');
+        });
+    }
+
+    function compareProxySnapshot(button) {
+        var id = $(button).attr("data-snapshot-id");
+        $("#proxySnapshotComparison").prop("hidden", false).text("Comparing snapshot...");
+        $.getJSON("/api/admin/proxyBackups/compare", { id: id }, function(result) {
+            if (result && result.error) {
+                $("#proxySnapshotComparison").text(result.error);
+                return;
+            }
+            if (!result.changes || result.changes.length === 0) {
+                $("#proxySnapshotComparison").text("This snapshot matches the current configuration for " + result.record.domain + ".");
+                return;
+            }
+            $("#proxySnapshotComparison").text(
+                result.record.domain + " differs in " + result.changes.length + " field(s): " + result.changes.join(", ")
+            );
+        }).fail(function() {
+            $("#proxySnapshotComparison").text("Unable to compare this snapshot.");
+        });
+    }
+
+    function restoreProxySnapshot(button) {
+        var id = $(button).attr("data-snapshot-id");
+        var domain = decodeURIComponent($(button).attr("data-snapshot-domain") || "");
+        if (!confirm("Restore the selected snapshot for " + domain + "? The current configuration will first be saved as another snapshot.")) {
+            return;
+        }
+        $(button).addClass("loading disabled");
+        $.cjax({
+            url: "/api/admin/proxyBackups/restore",
+            method: "POST",
+            data: { id: id },
+            success: function(result) {
+                $(button).removeClass("loading disabled");
+                if (result && result.error) {
+                    msgbox(result.error, false);
+                    return;
+                }
+                msgbox("Proxy snapshot restored for " + domain);
+                loadProxySnapshots();
+                loadAdminAuditEvents();
+            },
+            error: function() {
+                $(button).removeClass("loading disabled");
+                msgbox("Unable to restore the selected proxy snapshot.", false);
+            }
+        });
+    }
+
+    $(document).ready(function() {
+        loadAdminAuditEvents();
+        loadProxySnapshots();
+    });
+</script>

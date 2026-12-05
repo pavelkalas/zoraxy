@@ -573,43 +573,89 @@
         margin-bottom: 0.75em;
     }
 
-    #status .trafficTargetList{
-        display: grid;
-        gap: 0.45em;
+    #status .trafficTargetTableWrap{
         max-height: 45vh;
         overflow: auto;
-    }
-
-    #status .trafficTargetOption{
-        display: flex;
-        align-items: center;
-        gap: 0.7em;
-        padding: 0.7em 0.8em;
         border: 1px solid var(--divider_color);
-        border-radius: 0.7em;
-        color: var(--text_color);
-        cursor: pointer;
+        border-radius: 0.5em;
     }
 
-    #status .trafficTargetOption:hover{
-        border-color: var(--theme_background);
+    #status .trafficTargetTable{
+        width: 100%;
+        margin: 0 !important;
+        table-layout: fixed;
+    }
+
+    #status .trafficTargetTable thead th{
+        position: sticky;
+        top: 0;
+        z-index: 1;
         background: var(--theme_bg_secondary);
     }
 
-    #status .trafficTargetOption input{
+    #status .trafficTargetTable th:first-child,
+    #status .trafficTargetTable td:first-child{
+        width: 72px;
+        text-align: center;
+    }
+
+    #status .trafficTargetTable th:last-child,
+    #status .trafficTargetTable td:last-child{
+        width: 150px;
+    }
+
+    #status .trafficTargetOption:hover td{
+        background: var(--theme_bg_secondary);
+    }
+
+    #status .trafficTargetOptionName{
+        overflow-wrap: anywhere;
+        color: var(--text_color);
+    }
+
+    #status .trafficTargetTable input[type="checkbox"]{
         width: 1.15em;
         height: 1.15em;
         accent-color: #db2828;
     }
 
-    #status .trafficTargetOptionName{
-        flex: 1;
-        overflow-wrap: anywhere;
+    #status .trafficTargetCategory td{
+        background: var(--theme_bg_secondary);
+        font-weight: 650;
+    }
+
+    #status .trafficTargetCategoryAll{
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35em;
+        cursor: pointer;
+    }
+
+    #status .trafficTargetWildcard td{
+        background: var(--theme_bg_secondary);
+    }
+
+    #status .trafficTargetWildcardName{
+        padding-left: 0.5em;
+        font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+        font-weight: 650;
+        cursor: pointer;
+    }
+
+    #status .trafficTargetOption[data-is-subdomain="true"] .trafficTargetOptionName{
+        padding-left: 1.5em;
     }
 
     #status .trafficTargetState{
         color: var(--text_color_secondary);
         font-size: 0.8em;
+    }
+
+    @media (max-width: 520px){
+        #status .trafficTargetTable th:last-child,
+        #status .trafficTargetTable td:last-child{
+            width: 112px;
+        }
     }
 
     body.darkTheme #status .dashboardActionTile{
@@ -723,7 +769,7 @@
 <div class="ui modal dashboardTrafficModal" id="dashboardTrafficModal" role="dialog" aria-modal="true" aria-labelledby="dashboardTrafficModalTitle">
     <div class="header" id="dashboardTrafficModalTitle"><i class="shield icon"></i> Select proxy domains</div>
     <div class="content">
-        <p>Choose the host rules that should show the under-attack protection page. Normal proxy traffic resumes when you unblock them.</p>
+        <p>Choose configured host rules to protect. Use <b>All</b> for the root domain and all subdomains, or select <code>*.domain.com</code> for subdomains only. DNS records without a proxy rule are not included.</p>
         <div class="trafficTargetToolbar">
             <div class="ui small input">
                 <input type="search" id="dashboardTrafficTargetSearch" placeholder="Filter domains">
@@ -733,10 +779,24 @@
                 <button type="button" class="ui mini basic button" onclick="selectDashboardTrafficTargets(false);">Clear</button>
             </div>
         </div>
-        <div class="trafficTargetList" id="dashboardTrafficTargetList">
-            <div class="ui active inline loader"></div> Loading proxy domains…
+        <div class="trafficTargetTableWrap">
+            <table class="ui very basic compact table trafficTargetTable">
+                <thead>
+                    <tr><th>Select</th><th>Proxy host rule</th><th>Protection</th></tr>
+                </thead>
+                <tbody id="dashboardTrafficTargetList">
+                    <tr><td colspan="3"><div class="ui active inline loader"></div> Loading proxy domains…</td></tr>
+                </tbody>
+            </table>
         </div>
         <div class="trafficTargetState" id="dashboardTrafficSelectedCount" aria-live="polite">0 selected</div>
+        <div class="ui form" style="margin-top: 1em;">
+            <div class="field">
+                <label for="dashboardTrafficVisitorMessage">Message shown to visitors <span style="font-weight: normal; opacity: .7;">(optional)</span></label>
+                <textarea id="dashboardTrafficVisitorMessage" rows="4" maxlength="1000" placeholder="Leave blank to use the standard security notice."></textarea>
+                <small>The message is displayed as plain text. Maximum 1,000 characters.</small>
+            </div>
+        </div>
     </div>
     <div class="actions">
         <button type="button" class="ui basic button" onclick="closeDashboardTrafficDialog();">Cancel</button>
@@ -1004,6 +1064,7 @@
 
 <script>
     let loopbackProxiedInterface = false;
+    let reverseProxyStatusRequestPending = false;
 
     //Initial the start stop button if this is reverse proxied
     $.get("/api/proxy/requestIsProxied", function(data){
@@ -1018,25 +1079,52 @@
 
     //Get the latest server status from proxy server
     function initRPStaste(){
-        $.get("/api/proxy/status", function(data){
-            if (data.Running == true){
-                $("#startbtn").addClass("disabled");
-                if (!loopbackProxiedInterface){
-                    $("#stopbtn").removeClass("disabled");
+        if (reverseProxyStatusRequestPending) {
+            return;
+        }
+        reverseProxyStatusRequestPending = true;
+        $.ajax({
+            url: "/api/proxy/status",
+            cache: false,
+            timeout: 5000,
+            success: function(data) {
+                if (!data || typeof data.Running !== "boolean") {
+                    showReverseProxyStatusUnavailable();
+                    return;
                 }
-                $("#serverstatus").addClass("green");
-                $("#statusTitle").text("Online");
-                $("#rpStatusIcon").attr("class", "white circle check icon");
-                $("#statusText").text("Zoraxy is listening on port " + data.Option.Port);
-            }else{
-                $("#startbtn").removeClass("disabled");
-                $("#stopbtn").addClass("disabled");
-                $("#statusTitle").text("Offline");
-                $("#rpStatusIcon").attr("class", "yellow moon icon")
-                $("#statusText").text("Reverse proxy server is offline");
-                $("#serverstatus").removeClass("green");
+                if (data.Running) {
+                    $("#startbtn").addClass("disabled");
+                    if (!loopbackProxiedInterface) {
+                        $("#stopbtn").removeClass("disabled");
+                    }
+                    $("#serverstatus").addClass("green");
+                    $("#statusTitle").text("Online");
+                    $("#rpStatusIcon").attr("class", "white circle check icon");
+                    $("#statusText").text("Zoraxy is listening on port " + data.Option.Port);
+                } else {
+                    $("#startbtn").removeClass("disabled");
+                    $("#stopbtn").addClass("disabled");
+                    $("#statusTitle").text("Offline");
+                    $("#rpStatusIcon").attr("class", "yellow moon icon");
+                    $("#statusText").text("Reverse proxy server is offline");
+                    $("#serverstatus").removeClass("green");
+                }
+            },
+            error: function() {
+                showReverseProxyStatusUnavailable();
+            },
+            complete: function() {
+                reverseProxyStatusRequestPending = false;
             }
         });
+    }
+
+    function showReverseProxyStatusUnavailable() {
+        $("#startbtn, #stopbtn").addClass("disabled");
+        $("#serverstatus").removeClass("green");
+        $("#statusTitle").text("Status unavailable");
+        $("#rpStatusIcon").attr("class", "yellow question circle icon");
+        $("#statusText").text("Unable to check reverse proxy status. Retrying automatically.");
     }
 
     //Start and stop service button
@@ -1729,28 +1817,96 @@
     function renderDashboardTrafficTargets() {
         let targetList = $("#dashboardTrafficTargetList").empty();
         if (dashboardProxyTargets.length === 0) {
-            targetList.append($("<div>").addClass("ui message").text("No HTTP proxy domains are available."));
+            targetList.append($("<tr>").append($("<td>").attr("colspan", 3).text("No HTTP proxy domains are available.")));
+            updateDashboardTrafficSelectionCount();
             return;
         }
+
+        let groups = new Map();
         dashboardProxyTargets.forEach(function(target) {
-            let label = $("<label>").addClass("trafficTargetOption");
-            let checkbox = $("<input>").attr({
-                type: "checkbox",
-                value: target.RootOrMatchingDomain,
-                "aria-label": "Select " + target.RootOrMatchingDomain
-            });
-            let name = $("<span>").addClass("trafficTargetOptionName").text(target.RootOrMatchingDomain);
-            let state = $("<span>").addClass("trafficTargetState").text(target.UnderAttack ? "Already protected" : "Normal traffic");
-            label.append(checkbox, name, state);
-            targetList.append(label);
+            let group = String(target.domainGroup || target.DomainGroup || target.RootOrMatchingDomain || "").toLowerCase();
+            if (!groups.has(group)) {
+                groups.set(group, []);
+            }
+            groups.get(group).push(target);
         });
+
+        function isSubdomainRule(target, group) {
+            let host = String(target.RootOrMatchingDomain || "").toLowerCase().replace(/\.$/, "");
+            return host !== group && host.endsWith("." + group);
+        }
+
+        Array.from(groups.keys()).sort().forEach(function(group) {
+            let targets = groups.get(group);
+            let subdomainTargets = targets.filter(function(target) { return isSubdomainRule(target, group); });
+            let rootTargets = targets.filter(function(target) { return !isSubdomainRule(target, group); });
+
+            let categoryRow = $("<tr>").addClass("trafficTargetCategory").attr("data-domain-group", group);
+            let allCheckboxID = "dashboardTrafficAll_" + encodeURIComponent(group);
+            let allCheckbox = $("<input>").attr({
+                type: "checkbox",
+                id: allCheckboxID,
+                "aria-label": "Select all proxy rules for " + group
+            }).addClass("trafficTargetAllGroup").attr("data-domain-group", group);
+            let allControl = $("<label>").attr("for", allCheckboxID).addClass("trafficTargetCategoryAll")
+                .append(allCheckbox, $("<span>").text("All"));
+            let hostRuleLabel = targets.length === 1 ? "proxy host rule" : "proxy host rules";
+            categoryRow.append(
+                $("<td>").append(allControl),
+                $("<td>").append($("<strong>").text(group)),
+                $("<td>").append($("<span>").addClass("trafficTargetState").text(targets.length + " " + hostRuleLabel))
+            );
+            targetList.append(categoryRow);
+
+            rootTargets.forEach(function(target) {
+                appendDashboardTrafficTargetRow(target, group, false);
+            });
+
+            if (subdomainTargets.length > 0) {
+                let checkboxID = "dashboardTrafficWildcard_" + encodeURIComponent(group);
+                let groupCheckbox = $("<input>").attr({
+                    type: "checkbox",
+                    id: checkboxID,
+                    "aria-label": "Select all configured subdomain rules under *." + group
+                }).addClass("trafficTargetSubdomainGroup").attr("data-domain-group", group);
+                let wildcardName = $("<label>").attr("for", checkboxID).addClass("trafficTargetWildcardName").text("*." + group);
+                let ruleLabel = subdomainTargets.length === 1 ? "configured subdomain rule" : "configured subdomain rules";
+                let wildcardRow = $("<tr>").addClass("trafficTargetWildcard").attr("data-domain-group", group);
+                wildcardRow.append(
+                    $("<td>").append(groupCheckbox),
+                    $("<td>").append(wildcardName),
+                    $("<td>").append($("<span>").addClass("trafficTargetState").text(subdomainTargets.length + " " + ruleLabel))
+                );
+                targetList.append(wildcardRow);
+                subdomainTargets.forEach(function(target) {
+                    appendDashboardTrafficTargetRow(target, group, true);
+                });
+            }
+        });
+        filterDashboardTrafficTargets();
         updateDashboardTrafficSelectionCount();
     }
 
+    function appendDashboardTrafficTargetRow(target, group, isSubdomain) {
+        let host = String(target.RootOrMatchingDomain || "");
+        let row = $("<tr>").addClass("trafficTargetOption")
+            .attr("data-domain-group", group)
+            .attr("data-is-subdomain", isSubdomain ? "true" : "false");
+        let checkbox = $("<input>").attr({
+            type: "checkbox",
+            value: host,
+            "aria-label": "Select " + host
+        });
+        let name = $("<span>").addClass("trafficTargetOptionName").text(host);
+        let state = $("<span>").addClass("trafficTargetState").text(target.UnderAttack ? "Already protected" : "Normal traffic");
+        row.append($("<td>").append(checkbox), $("<td>").append(name), $("<td>").append(state));
+        $("#dashboardTrafficTargetList").append(row);
+    }
+
     function openDashboardTrafficDialog() {
-        renderDashboardTrafficTargets();
         $("#dashboardTrafficTargetSearch").val("");
-        $("#dashboardTrafficTargetList .trafficTargetOption").show();
+        $("#dashboardTrafficVisitorMessage").val("");
+        renderDashboardTrafficTargets();
         $("#dashboardTrafficModal").modal({ closable: true, autofocus: false }).modal("show");
         refreshDashboardTrafficTargetsForDialog();
     }
@@ -1759,16 +1915,18 @@
         $.get("/api/proxy/list?type=host", function(targets) {
             if (!Array.isArray(targets)) {
                 $("#dashboardTrafficTargetList").empty().append(
-                    $("<div>").addClass("ui negative message").text("Unable to load proxy domains.")
+                    $("<tr>").append($("<td>").attr("colspan", 3).addClass("negative").text("Unable to load proxy domains."))
                 );
+                updateDashboardTrafficSelectionCount();
                 return;
             }
             dashboardProxyTargets = targets;
             renderDashboardTrafficTargets();
         }).fail(function() {
             $("#dashboardTrafficTargetList").empty().append(
-                $("<div>").addClass("ui negative message").text("Unable to load proxy domains.")
+                $("<tr>").append($("<td>").attr("colspan", 3).addClass("negative").text("Unable to load proxy domains."))
             );
+            updateDashboardTrafficSelectionCount();
         });
     }
 
@@ -1777,27 +1935,100 @@
     }
 
     function selectDashboardTrafficTargets(checked) {
-        $("#dashboardTrafficTargetList input[type='checkbox']").prop("checked", checked);
+        $("#dashboardTrafficTargetList .trafficTargetOption input[type='checkbox']").prop("checked", checked);
         updateDashboardTrafficSelectionCount();
     }
 
     function updateDashboardTrafficSelectionCount() {
-        let count = $("#dashboardTrafficTargetList input[type='checkbox']:checked").length;
+        let rows = $("#dashboardTrafficTargetList .trafficTargetOption");
+        let count = rows.find("input[type='checkbox']:checked").length;
         $("#dashboardTrafficSelectedCount").text(count + " selected");
         $("#dashboardApplyTrafficButton").prop("disabled", count === 0);
+
+        $("#dashboardTrafficTargetList .trafficTargetAllGroup").each(function() {
+            let group = $(this).attr("data-domain-group");
+            let groupRows = rows.filter(function() {
+                return $(this).attr("data-domain-group") === group;
+            });
+            let selectedCount = groupRows.find("input[type='checkbox']:checked").length;
+            this.checked = groupRows.length > 0 && selectedCount === groupRows.length;
+            this.indeterminate = selectedCount > 0 && selectedCount < groupRows.length;
+        });
+
+        $("#dashboardTrafficTargetList .trafficTargetSubdomainGroup").each(function() {
+            let group = $(this).attr("data-domain-group");
+            let groupRows = rows.filter(function() {
+                return $(this).attr("data-domain-group") === group &&
+                    $(this).attr("data-is-subdomain") === "true";
+            });
+            let selectedCount = groupRows.find("input[type='checkbox']:checked").length;
+            this.checked = groupRows.length > 0 && selectedCount === groupRows.length;
+            this.indeterminate = selectedCount > 0 && selectedCount < groupRows.length;
+        });
+    }
+
+    function selectDashboardDomainGroup(input) {
+        let group = $(input).attr("data-domain-group");
+        $("#dashboardTrafficTargetList .trafficTargetOption").filter(function() {
+            return $(this).attr("data-domain-group") === group;
+        }).find("input[type='checkbox']").prop("checked", input.checked);
+        updateDashboardTrafficSelectionCount();
+    }
+
+    function selectDashboardSubdomainGroup(input) {
+        let group = $(input).attr("data-domain-group");
+        $("#dashboardTrafficTargetList .trafficTargetOption").filter(function() {
+            return $(this).attr("data-domain-group") === group &&
+                $(this).attr("data-is-subdomain") === "true";
+        }).find("input[type='checkbox']").prop("checked", input.checked);
+        updateDashboardTrafficSelectionCount();
+    }
+
+    function filterDashboardTrafficTargets() {
+        let query = String($("#dashboardTrafficTargetSearch").val() || "").toLowerCase().trim();
+        let rows = $("#dashboardTrafficTargetList .trafficTargetOption");
+        let groupMatches = new Set();
+        $("#dashboardTrafficTargetList .trafficTargetCategory").each(function() {
+            let group = String($(this).attr("data-domain-group") || "").toLowerCase();
+            if (group.includes(query) || ("*." + group).includes(query)) {
+                groupMatches.add(group);
+            }
+        });
+        rows.each(function() {
+            let group = String($(this).attr("data-domain-group") || "").toLowerCase();
+            let host = $(this).find(".trafficTargetOptionName").text().toLowerCase();
+            $(this).toggle(host.includes(query) || groupMatches.has(group));
+        });
+        $("#dashboardTrafficTargetList .trafficTargetWildcard").each(function() {
+            let group = String($(this).attr("data-domain-group") || "").toLowerCase();
+            let groupRows = rows.filter(function() {
+                return String($(this).attr("data-domain-group") || "").toLowerCase() === group &&
+                    $(this).attr("data-is-subdomain") === "true";
+            });
+            $(this).toggle(groupRows.filter(":visible").length > 0);
+        });
+        $("#dashboardTrafficTargetList .trafficTargetCategory").each(function() {
+            let group = String($(this).attr("data-domain-group") || "").toLowerCase();
+            let groupRows = rows.filter(function() {
+                return String($(this).attr("data-domain-group") || "").toLowerCase() === group;
+            });
+            $(this).toggle(groupRows.filter(":visible").length > 0);
+        });
     }
 
     function blockDashboardTraffic() {
-        let domains = $("#dashboardTrafficTargetList input[type='checkbox']:checked").map(function() {
+        let domains = $("#dashboardTrafficTargetList .trafficTargetOption input[type='checkbox']:checked").map(function() {
             return this.value;
         }).get();
         if (domains.length === 0) {
             return;
         }
-        if (!confirm("Enable under-attack protection for " + domains.length + " selected domain(s)?")) {
+        let message = String($("#dashboardTrafficVisitorMessage").val() || "").trim();
+        if (Array.from(message).length > 1000) {
+            msgbox("The visitor message must be 1,000 characters or fewer", false);
             return;
         }
-        setDashboardTrafficMode(domains, true);
+        setDashboardTrafficMode(domains, true, message);
     }
 
     function unblockDashboardTraffic() {
@@ -1813,16 +2044,23 @@
         setDashboardTrafficMode(domains, false);
     }
 
-    function setDashboardTrafficMode(domains, enable) {
+    function setDashboardTrafficMode(domains, enable, message) {
+        let applyButton = $("#dashboardApplyTrafficButton");
+        if (enable) {
+            applyButton.prop("disabled", true).addClass("loading disabled");
+        }
         $.cjax({
             url: "/api/proxy/underAttack",
             method: "POST",
-            data: { domains: domains.join(","), enable: enable },
+            data: { domains: domains.join(","), enable: enable, message: message || "" },
             success: function(data) {
                 if (data.error !== undefined) {
                     msgbox(data.error, false);
+                    applyButton.removeClass("loading disabled").prop("disabled", false);
+                    updateDashboardTrafficSelectionCount();
                     return;
                 }
+                applyButton.removeClass("loading disabled").prop("disabled", false);
                 msgbox(enable ? "Under-attack protection enabled" : "Normal traffic restored");
                 closeDashboardTrafficDialog();
                 refreshDashboardTrafficTargets();
@@ -1832,17 +2070,20 @@
             },
             error: function() {
                 msgbox("Unable to update traffic protection. Please try again.", false);
+                applyButton.removeClass("loading disabled").prop("disabled", false);
+                updateDashboardTrafficSelectionCount();
             }
         });
     }
 
-    $("#dashboardTrafficTargetSearch").on("input", function() {
-        let query = $(this).val().toLowerCase();
-        $("#dashboardTrafficTargetList .trafficTargetOption").each(function() {
-            $(this).toggle($(this).text().toLowerCase().includes(query));
-        });
+    $("#dashboardTrafficTargetSearch").on("input", filterDashboardTrafficTargets);
+    $("#dashboardTrafficTargetList").on("change", ".trafficTargetSubdomainGroup", function() {
+        selectDashboardSubdomainGroup(this);
     });
-    $("#dashboardTrafficTargetList").on("change", "input[type='checkbox']", updateDashboardTrafficSelectionCount);
+    $("#dashboardTrafficTargetList").on("change", ".trafficTargetAllGroup", function() {
+        selectDashboardDomainGroup(this);
+    });
+    $("#dashboardTrafficTargetList").on("change", ".trafficTargetOption input[type='checkbox']", updateDashboardTrafficSelectionCount);
 
     function initStatusDashboard(){
         updateDashboardOverview();
@@ -1856,6 +2097,7 @@
     initNetIOCharts();
     initStatusDashboard();
     setInterval(fetchNetIOData, 1000);
+    setInterval(initRPStaste, 10000);
     setInterval(updateDashboardOverview, 10000);
     setInterval(updateSystemResources, 10000);
     setInterval(function(){

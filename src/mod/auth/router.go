@@ -11,6 +11,7 @@ type RouterOption struct {
 	RequireAuth   bool                                     //This router require authentication
 	DeniedHandler func(http.ResponseWriter, *http.Request) //Things to do when request is rejected
 	TargetMux     *http.ServeMux
+	AuditMutation func(*http.Request, int, bool)
 }
 
 type RouterDef struct {
@@ -44,6 +45,15 @@ func (router *RouterDef) HandleFunc(endpoint string, handler func(http.ResponseW
 	//Obal handleru, který po úspěšném přihlášení ještě zkontroluje
 	//povinnou změnu hesla a oprávnění pro daný endpoint.
 	authenticatedHandler := func(w http.ResponseWriter, r *http.Request) {
+		var auditWriter *auditResponseWriter
+		if router.option.AuditMutation != nil && isAuditedMutation(endpoint, r.Method) {
+			auditWriter = &auditResponseWriter{ResponseWriter: w}
+			w = auditWriter
+			defer func() {
+				router.option.AuditMutation(r, auditWriter.statusCode(), auditWriter.hasError())
+			}()
+		}
+
 		//Pokud si uživatel ještě nezměnil heslo, nesmí na nic jiného než na
 		//endpointy pro změnu hesla / odhlášení.
 		if authAgent.MustChangePassword(r) && !authAgent.IsPasswordChangeAllowedEndpoint(endpoint) {

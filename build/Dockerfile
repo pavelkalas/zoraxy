@@ -11,12 +11,15 @@ FROM docker.io/golang:1.27.3-alpine3.24 AS build-zoraxy
 RUN mkdir -p /opt/zoraxy/source/ && \
     mkdir -p /usr/local/bin/
 
-COPY ./src/ /opt/zoraxy/source/
-
 WORKDIR /opt/zoraxy/source/
 
-RUN go mod tidy && \
-    go build -buildvcs=false -o /usr/local/bin/zoraxy && \
+COPY ./src/go.mod ./src/go.sum ./
+
+RUN go mod download
+
+COPY ./src/ ./
+
+RUN go build -buildvcs=false -o /usr/local/bin/zoraxy && \
     chmod 755 /usr/local/bin/zoraxy
 
 ## Build entrypoint

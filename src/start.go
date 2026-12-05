@@ -118,6 +118,9 @@ func startupSequence() {
 	sysdb = db
 	//Create tables for the database
 	sysdb.NewTable("settings")
+	if err := sysdb.NewTable(adminAuditTable); err != nil {
+		log.Fatal(err)
+	}
 
 	//Create tmp folder and conf folder
 	os.MkdirAll(TMP_FOLDER, 0775)

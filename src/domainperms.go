@@ -12,8 +12,10 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
+	"unicode/utf8"
 
 	"imuslab.com/zoraxy/mod/auth"
+	"imuslab.com/zoraxy/mod/dynamicproxy"
 	"imuslab.com/zoraxy/mod/utils"
 )
 
@@ -107,6 +109,11 @@ func HandleUnderAttack(w http.ResponseWriter, r *http.Request) {
 	}
 
 	enable := r.FormValue("enable") == "true" || r.FormValue("enable") == "1"
+	message := strings.TrimSpace(r.FormValue("message"))
+	if utf8.RuneCountInString(message) > 1000 {
+		utils.SendErrorResponse(w, "message must be 1,000 characters or fewer")
+		return
+	}
 
 	domains := []string{}
 	for _, d := range strings.Split(r.FormValue("domains"), ",") {
@@ -120,6 +127,11 @@ func HandleUnderAttack(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	type selectedEndpoint struct {
+		domain   string
+		endpoint *dynamicproxy.ProxyEndpoint
+	}
+	selectedEndpoints := make([]selectedEndpoint, 0, len(domains))
 	for _, domain := range domains {
 		if !requireDomainAccess(w, r, domain) {
 			return
@@ -129,8 +141,12 @@ func HandleUnderAttack(w http.ResponseWriter, r *http.Request) {
 			utils.SendErrorResponse(w, "domain not found: "+domain)
 			return
 		}
-		if err := ddosProtectionManager.SetManualUnderAttack(ep, enable); err != nil {
-			utils.SendErrorResponse(w, "failed to save: "+domain)
+		selectedEndpoints = append(selectedEndpoints, selectedEndpoint{domain: domain, endpoint: ep})
+	}
+
+	for _, selected := range selectedEndpoints {
+		if err := ddosProtectionManager.SetManualUnderAttack(selected.endpoint, enable, message); err != nil {
+			utils.SendErrorResponse(w, "failed to save: "+selected.domain)
 			return
 		}
 	}

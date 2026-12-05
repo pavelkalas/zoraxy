@@ -449,9 +449,10 @@ func RegisterAuthAPIs(requireAuth bool, targetMux *http.ServeMux) {
 /* Register all the APIs */
 func initAPIs(targetMux *http.ServeMux) {
 	authRouter := auth.NewManagedHTTPRouter(auth.RouterOption{
-		AuthAgent:   authAgent,
-		RequireAuth: requireAuth,
-		TargetMux:   targetMux,
+		AuthAgent:     authAgent,
+		RequireAuth:   requireAuth,
+		TargetMux:     targetMux,
+		AuditMutation: recordAdminMutationAudit,
 		DeniedHandler: func(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "401 - Unauthorized", http.StatusUnauthorized)
 		},
@@ -487,6 +488,7 @@ func initAPIs(targetMux *http.ServeMux) {
 	RegisterUserManagementAPIs(authRouter)
 	RegisterAuthenticationRealmAPIs(authRouter)
 	RegisterDomainPermissionAPIs(authRouter)
+	RegisterAdminToolsAPIs(authRouter)
 	RegisterRedirectionAPIs(authRouter)
 	RegisterAccessRuleAPIs(authRouter)
 	RegisterPathRuleAPIs(authRouter)

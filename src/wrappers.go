@@ -36,11 +36,10 @@ import (
 
 // TrafficMapUpstream represents an upstream node for the traffic flow diagram
 type TrafficMapUpstream struct {
-	Origin       string `json:"origin"`
-	RequireTLS   bool   `json:"requireTLS"`
-	RequestCount int    `json:"requestCount"`
-	Weight       int    `json:"weight"`
-	Inactive     bool   `json:"inactive"`
+	Origin     string `json:"origin"`
+	RequireTLS bool   `json:"requireTLS"`
+	Weight     int    `json:"weight"`
+	Inactive   bool   `json:"inactive"`
 }
 
 // TrafficMapProxy represents a proxy rule node for the traffic flow diagram
@@ -59,12 +58,11 @@ type TrafficMapData struct {
 	TotalRequests int64              `json:"totalRequests"`
 }
 
-// HandleTrafficMapData returns all proxy rules with per-rule and per-upstream
-// traffic counts for today, used by the traffic flow diagram.
+// HandleTrafficMapData returns permitted proxy rules with request counts and
+// configured upstreams for the traffic flow diagram.
 func HandleTrafficMapData(w http.ResponseWriter, r *http.Request) {
 	result := TrafficMapData{
-		Proxies:       []*TrafficMapProxy{},
-		TotalRequests: statisticCollector.DailySummary.TotalRequest,
+		Proxies: []*TrafficMapProxy{},
 	}
 
 	// Helper to look up today's request count for a given key
@@ -95,23 +93,22 @@ func HandleTrafficMapData(w http.ResponseWriter, r *http.Request) {
 			RequestCount: lookupCount(statisticCollector.DailySummary.DownstreamHostnames, ep.RootOrMatchingDomain),
 			Upstreams:    []*TrafficMapUpstream{},
 		}
+		result.TotalRequests += int64(proxyNode.RequestCount)
 
 		for _, upstream := range ep.ActiveOrigins {
 			proxyNode.Upstreams = append(proxyNode.Upstreams, &TrafficMapUpstream{
-				Origin:       upstream.OriginIpOrDomain,
-				RequireTLS:   upstream.RequireTLS,
-				RequestCount: lookupCount(statisticCollector.DailySummary.UpstreamHostnames, upstream.OriginIpOrDomain),
-				Weight:       upstream.Weight,
-				Inactive:     false,
+				Origin:     upstream.OriginIpOrDomain,
+				RequireTLS: upstream.RequireTLS,
+				Weight:     upstream.Weight,
+				Inactive:   false,
 			})
 		}
 		for _, upstream := range ep.InactiveOrigins {
 			proxyNode.Upstreams = append(proxyNode.Upstreams, &TrafficMapUpstream{
-				Origin:       upstream.OriginIpOrDomain,
-				RequireTLS:   upstream.RequireTLS,
-				RequestCount: lookupCount(statisticCollector.DailySummary.UpstreamHostnames, upstream.OriginIpOrDomain),
-				Weight:       upstream.Weight,
-				Inactive:     true,
+				Origin:     upstream.OriginIpOrDomain,
+				RequireTLS: upstream.RequireTLS,
+				Weight:     upstream.Weight,
+				Inactive:   true,
 			})
 		}
 

@@ -21,8 +21,12 @@
         }
 
         .proxyGroupingHint{
-            color: var(--text_color_secondary);
-            margin-left: auto;
+            margin-left: auto !important;
+            white-space: nowrap;
+        }
+
+        .proxyGroupingHint.active{
+            color: #1678c2 !important;
         }
 
         #httpProxyList .domain-group-row td{
@@ -35,7 +39,8 @@
             display: inline-flex;
             align-items: center;
             gap: 0.65em;
-            width: 100%;
+            flex: 1 1 280px;
+            min-width: 0;
             padding: 0;
             border: 0;
             color: var(--text_color);
@@ -43,6 +48,22 @@
             text-align: left;
             font-weight: 700;
             cursor: pointer;
+        }
+
+        #httpProxyList .domainGroupHeader{
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 1em;
+        }
+
+        #httpProxyList .domainGroupBulkSelect{
+            display: inline-flex;
+            align-items: center;
+            gap: 0.45em;
+            white-space: nowrap;
+            color: var(--text_color_secondary);
+            font-size: 0.9em;
         }
 
         #httpProxyList .domainGroupToggle:hover{
@@ -271,7 +292,12 @@
         </div>
         <button class="ui orange button" onclick="setUnderAttack(true);" title="Show the under-attack page for selected domains"><i class="ui shield icon"></i> Under attack? Block traffic…</button>
         <button class="ui basic green button" onclick="setUnderAttack(false);" title="Restore normal traffic for selected domains"><i class="ui check circle icon"></i> Unblock target traffic</button>
-        <span class="ui basic label proxyGroupingHint"><i class="sitemap icon"></i> Grouped by registered domain</span>
+        <button type="button" class="ui basic button" onclick="exportSelectedProxyRules();" title="Download the selected configured proxy rules"><i class="download icon"></i> Export selected</button>
+        <button type="button" class="ui basic button" onclick="document.getElementById('proxyRulesImportFile').click();" title="Import configured proxy rules from a JSON export"><i class="upload icon"></i> Import rules</button>
+        <input id="proxyRulesImportFile" type="file" accept="application/json,.json" style="display:none;" onchange="importProxyRulesFromFile(this);">
+        <button type="button" class="ui basic button proxyGroupingHint active" id="proxyGroupingToggle" aria-pressed="true" onclick="toggleProxyDomainGrouping();">
+            <i class="sitemap icon"></i> <span>Grouped by registered domain</span>
+        </button>
         <button class="ui basic button" id="detailViewToggle" onclick="toggleDetailViewButton();">
             Basics View
         </button>
@@ -297,7 +323,23 @@
             </tbody>
         </table>
     </div>
-
+    <div class="ui small modal" id="underAttackMessageModal" role="dialog" aria-modal="true" aria-labelledby="underAttackMessageModalTitle">
+        <div class="header" id="underAttackMessageModalTitle"><i class="shield icon"></i> Enable traffic protection</div>
+        <div class="content">
+            <p id="underAttackMessageDomainCount"></p>
+            <div class="ui form">
+                <div class="field">
+                    <label for="underAttackVisitorMessage">Message shown to visitors <span style="font-weight: normal; opacity: .7;">(optional)</span></label>
+                    <textarea id="underAttackVisitorMessage" rows="5" maxlength="1000" placeholder="Leave blank to use the standard security notice."></textarea>
+                    <small>The message is displayed as plain text. Maximum 1,000 characters.</small>
+                </div>
+            </div>
+        </div>
+        <div class="actions">
+            <button type="button" class="ui basic button" id="cancelUnderAttackMessage">Cancel</button>
+            <button type="button" class="ui orange button" id="confirmUnderAttackMessage"><i class="shield icon"></i> Enable protection</button>
+        </div>
+    </div>
     <button class="ui icon right floated basic button" onclick="listProxyEndpoints();"><i class="green refresh icon"></i> Refresh</button>
     <br><br>
 </div>
@@ -806,9 +848,30 @@
 
 <script>
     var httpProxyList = []; //Proxy list of the current node
+    var groupProxyRulesByRegisteredDomain = localStorage.getItem("httprp_group_by_registered_domain") !== "false";
+    var pendingUnderAttackDomains = [];
+    var proxyDomainGroupStoragePrefix = "httprp_domain_group_v2_";
 
     $('#httprpEditModal .tabular.menu .item').tab();
     $('.hostDownstreamAdvancedSettings.accordion').accordion();
+
+    function updateProxyGroupingButton() {
+        let grouped = groupProxyRulesByRegisteredDomain;
+        $("#proxyGroupingToggle")
+            .attr("aria-pressed", grouped ? "true" : "false")
+            .toggleClass("active", grouped)
+            .attr("title", grouped
+                ? "Grouped by registered domain. Click to show a flat list."
+                : "Flat list. Click to group proxy rules by registered domain.");
+        $("#proxyGroupingToggle span").text(grouped ? "Grouped by registered domain" : "Group by registered domain");
+    }
+
+    function toggleProxyDomainGrouping() {
+        groupProxyRulesByRegisteredDomain = !groupProxyRulesByRegisteredDomain;
+        localStorage.setItem("httprp_group_by_registered_domain", String(groupProxyRulesByRegisteredDomain));
+        updateProxyGroupingButton();
+        listProxyEndpoints();
+    }
 
     /* Renderers */
     function renderUpstreamList(subd){
@@ -889,6 +952,7 @@
         let selectedTag = preserveFilters ? ($("#tagFilterDropdown").dropdown('get value') || "") : "";
         $.get("/api/proxy/list?type=host", function(data){
             $("#httpProxyList").html(``);
+            $("#uaSelectAll").prop("checked", false);
             if (data.error !== undefined){
                     $("#httpProxyList").append(`<tr>
                     <td data-label="" colspan="9"><i class="remove icon"></i> ${data.error}</td>
@@ -898,32 +962,67 @@
                     <td data-label="" colspan="9"><i class="green check circle icon"></i> No HTTP Proxy Record</td>
                 </tr>`);
             }else{
-                //Sort by RootOrMatchingDomain field
-                data.sort((a,b) => (a.RootOrMatchingDomain > b.RootOrMatchingDomain) ? 1 : ((b.RootOrMatchingDomain > a.RootOrMatchingDomain) ? -1 : 0))
+                if (groupProxyRulesByRegisteredDomain) {
+                    data.sort(function(a, b) {
+                        let groupA = String(a.domainGroup || a.RootOrMatchingDomain).toLowerCase();
+                        let groupB = String(b.domainGroup || b.RootOrMatchingDomain).toLowerCase();
+                        if (groupA !== groupB) return groupA < groupB ? -1 : 1;
+
+                        let hostA = String(a.RootOrMatchingDomain).toLowerCase();
+                        let hostB = String(b.RootOrMatchingDomain).toLowerCase();
+                        let rank = function(host, group) {
+                            if (host === group) return 0;
+                            if (host === "*." + group) return 1;
+                            return 2;
+                        };
+                        let rankA = rank(hostA, groupA);
+                        let rankB = rank(hostB, groupB);
+                        if (rankA !== rankB) return rankA - rankB;
+                        return hostA < hostB ? -1 : (hostA > hostB ? 1 : 0);
+                    });
+                } else {
+                    data.sort((a, b) => (a.RootOrMatchingDomain > b.RootOrMatchingDomain)
+                        ? 1
+                        : ((b.RootOrMatchingDomain > a.RootOrMatchingDomain) ? -1 : 0));
+                }
                 httpProxyList = data;
-                let domainGroupCounts = {};
+                let domainGroupCounts = new Map();
+                let domainGroupSubdomainCounts = new Map();
                 data.forEach(function(endpoint) {
                     let group = endpoint.domainGroup || endpoint.RootOrMatchingDomain;
                     endpoint.domainGroup = group;
-                    domainGroupCounts[group] = (domainGroupCounts[group] || 0) + 1;
+                    domainGroupCounts.set(group, (domainGroupCounts.get(group) || 0) + 1);
+                    if (isProxySubdomainRule(endpoint.RootOrMatchingDomain, group)) {
+                        domainGroupSubdomainCounts.set(group, (domainGroupSubdomainCounts.get(group) || 0) + 1);
+                    }
                 });
                 let renderedDomainGroups = new Set();
                 data.forEach(subd => {
                     let domainGroup = subd.domainGroup || subd.RootOrMatchingDomain;
                     let domainGroupID = encodeURIComponent(domainGroup);
-                    let isGroupedDomain = domainGroupCounts[domainGroup] > 1;
+                    let groupCount = domainGroupCounts.get(domainGroup) || 0;
+                    let isGroupedDomain = groupProxyRulesByRegisteredDomain && groupCount > 1;
                     if (isGroupedDomain && !renderedDomainGroups.has(domainGroup)) {
                         renderedDomainGroups.add(domainGroup);
-                        let expanded = localStorage.getItem("httprp_domain_group_" + domainGroupID) === "true";
-                        let groupCount = domainGroupCounts[domainGroup];
+                        let expanded = localStorage.getItem(proxyDomainGroupStoragePrefix + domainGroupID) === "true";
+                        let subdomainCount = domainGroupSubdomainCounts.get(domainGroup) || 0;
+                        let groupSelection = subdomainCount > 0
+                            ? `<label class="domainGroupBulkSelect" title="Select all configured subdomain rules under *.${escapeProxyListHtml(domainGroup)}" onclick="event.stopPropagation();">
+                                <input type="checkbox" class="uaGroupSelect" data-domain-group="${domainGroupID}" aria-label="Select all subdomain rules under *.${escapeProxyListHtml(domainGroup)}" onchange="toggleProxyDomainGroupSelection(this);">
+                                <span>Select *.${escapeProxyListHtml(domainGroup)} (${subdomainCount})</span>
+                            </label>`
+                            : "";
                         $("#httpProxyList").append(`<tr class="domain-group-row" data-domain-group="${domainGroupID}" data-expanded="${expanded}">
                             <td colspan="9">
-                                <button type="button" class="domainGroupToggle" aria-expanded="${expanded}" onclick="toggleProxyDomainGroup(this);">
-                                    <i class="sitemap icon"></i>
-                                    <span>${escapeProxyListHtml(domainGroup)}</span>
-                                    <span class="domainGroupCount">${groupCount} proxy rules</span>
-                                    <i class="chevron right icon domainGroupChevron"></i>
-                                </button>
+                                <div class="domainGroupHeader">
+                                    <button type="button" class="domainGroupToggle" aria-expanded="${expanded}" onclick="toggleProxyDomainGroup(this);">
+                                        <i class="sitemap icon"></i>
+                                        <span>${escapeProxyListHtml(domainGroup)}</span>
+                                        <span class="domainGroupCount">${groupCount} proxy rules</span>
+                                        <i class="chevron right icon domainGroupChevron"></i>
+                                    </button>
+                                    ${groupSelection}
+                                </div>
                             </td>
                         </tr>`);
                     }
@@ -1026,7 +1125,8 @@
                     }
                     let authDisplayEmpty = (subd.AuthenticationProvider.AuthMethod == 0x0);
                     
-                    $("#httpProxyList").append(`<tr eptuuid="${subd.RootOrMatchingDomain}" payload="${subdData}" class="subdEntry${isGroupedDomain ? " domain-group-entry" : ""}" data-domain-group="${isGroupedDomain ? domainGroupID : ""}" style="${isGroupedDomain && localStorage.getItem("httprp_domain_group_" + domainGroupID) !== "true" ? "display:none;" : ""}">
+                    let isSubdomainRule = isProxySubdomainRule(subd.RootOrMatchingDomain, domainGroup);
+                    $("#httpProxyList").append(`<tr eptuuid="${subd.RootOrMatchingDomain}" payload="${subdData}" class="subdEntry${isGroupedDomain ? " domain-group-entry" : ""}" data-domain-group="${isGroupedDomain ? domainGroupID : ""}" data-domain-subdomain="${isSubdomainRule ? "true" : "false"}" style="${isGroupedDomain && localStorage.getItem("httprp_domain_group_" + domainGroupID) !== "true" ? "display:none;" : ""}">
                         <td class="collapsing ignoremw" style="padding-left:0.6em;">
                             <input type="checkbox" class="uaSelect" data-host="${subd.RootOrMatchingDomain}">
                         </td>
@@ -1081,6 +1181,7 @@
             resolveAccessRuleNameOnHostRPlist();
             initDetailView();
             filterProxyList();
+            updateProxyDomainGroupSelectionState();
         });
     }
 
@@ -1703,7 +1804,7 @@
         groupRow.attr("data-expanded", expanded);
         $(button).attr("aria-expanded", expanded);
         $(`#httpProxyList tr.domain-group-entry[data-domain-group="${groupID}"]`).toggle(expanded);
-        localStorage.setItem("httprp_domain_group_" + groupID, expanded ? "true" : "false");
+        localStorage.setItem(proxyDomainGroupStoragePrefix + groupID, expanded ? "true" : "false");
         filterProxyList();
     }
 
@@ -2569,6 +2670,39 @@
     function toggleSelectAll() {
         var checked = $("#uaSelectAll").is(":checked");
         $(".uaSelect").prop("checked", checked);
+        updateProxyDomainGroupSelectionState();
+    }
+
+    function isProxySubdomainRule(host, domainGroup) {
+        let normalizedHost = String(host || "").toLowerCase().replace(/\.$/, "");
+        let normalizedGroup = String(domainGroup || "").toLowerCase().replace(/\.$/, "");
+        return normalizedHost !== normalizedGroup && normalizedHost.endsWith("." + normalizedGroup);
+    }
+
+    function toggleProxyDomainGroupSelection(input) {
+        let groupID = $(input).attr("data-domain-group");
+        let groupRows = $("#httpProxyList tr.subdEntry").filter(function() {
+            return $(this).attr("data-domain-group") === groupID &&
+                $(this).attr("data-domain-subdomain") === "true";
+        });
+        groupRows.find(".uaSelect").prop("checked", input.checked);
+        updateProxyDomainGroupSelectionState();
+    }
+
+    function updateProxyDomainGroupSelectionState() {
+        $(".uaGroupSelect").each(function() {
+            let groupID = $(this).attr("data-domain-group");
+            let groupRows = $("#httpProxyList tr.subdEntry").filter(function() {
+                return $(this).attr("data-domain-group") === groupID &&
+                    $(this).attr("data-domain-subdomain") === "true";
+            });
+            let selectedCount = groupRows.find(".uaSelect:checked").length;
+            this.checked = groupRows.length > 0 && selectedCount === groupRows.length;
+            this.indeterminate = selectedCount > 0 && selectedCount < groupRows.length;
+        });
+        let totalCount = $(".uaSelect").length;
+        let selectedCount = $(".uaSelect:checked").length;
+        $("#uaSelectAll").prop("checked", totalCount > 0 && selectedCount === totalCount);
     }
 
     function getSelectedDomains() {
@@ -2579,24 +2713,199 @@
         return domains;
     }
 
+    function showProxyTransferError(error, fallback) {
+        var message = error && error.message ? error.message : fallback;
+        msgbox($("<div>").text(message).html(), false);
+    }
+
+    function getProxyTransferCsrfToken() {
+        var tokenElement = document.querySelector('meta[name="zoraxy.csrf.Token"]');
+        if (!tokenElement || !tokenElement.getAttribute("content")) {
+            throw new Error("Security token is missing. Reload the page and try again.");
+        }
+        return tokenElement.getAttribute("content");
+    }
+
+    async function exportSelectedProxyRules() {
+        var domains = getSelectedDomains();
+        if (domains.length === 0) {
+            msgbox("Select at least one proxy rule to export", false);
+            return;
+        }
+        try {
+            var response = await fetch("/api/proxy/export", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRF-Token": getProxyTransferCsrfToken()
+                },
+                credentials: "same-origin",
+                body: JSON.stringify({ domains: domains })
+            });
+            var contentType = response.headers.get("Content-Type") || "";
+            if (!response.ok || contentType.toLowerCase().indexOf("application/json") === -1) {
+                var errorData = await response.clone().json().catch(function() { return {}; });
+                throw new Error(errorData.error ||
+                    "Export endpoint returned an unexpected response (HTTP " + response.status +
+                    ", " + (contentType || "unknown content type") + "). Check your login and server version.");
+            }
+            var exportData = await response.clone().json().catch(function() { return null; });
+            if (!exportData || exportData.error || exportData.version !== 1 || !Array.isArray(exportData.rules)) {
+                throw new Error(exportData && exportData.error
+                    ? exportData.error
+                    : "Export endpoint returned invalid proxy rules data");
+            }
+            var blob = await response.blob();
+            var downloadUrl = URL.createObjectURL(blob);
+            var link = document.createElement("a");
+            link.href = downloadUrl;
+            link.download = "exported-domains.json";
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            setTimeout(function() { URL.revokeObjectURL(downloadUrl); }, 1000);
+        } catch (error) {
+            showProxyTransferError(error, "Unable to export selected proxy rules");
+        }
+    }
+
+    async function importProxyRulesFromFile(input) {
+        var file = input.files && input.files[0];
+        if (!file) return;
+        try {
+            var content = await file.text();
+            var previewResponse = await fetch("/api/proxy/import", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRF-Token": getProxyTransferCsrfToken()
+                },
+                credentials: "same-origin",
+                body: content
+            });
+            var preview = await previewResponse.json();
+            if (!previewResponse.ok || preview.error) {
+                throw new Error(preview.error || "Unable to inspect proxy rules file");
+            }
+            var summary = "Import " + (preview.newRules.length + preview.conflicts.length) + " proxy rule(s)?";
+            if (preview.newRules.length > 0) {
+                summary += "\n\nNew rules:\n" + preview.newRules.join("\n");
+            }
+            if (preview.conflicts.length > 0) {
+                summary += "\n\nWARNING — existing rules will be overwritten:\n" + preview.conflicts.join("\n");
+            }
+            if (preview.warning) {
+                summary += "\n\n" + preview.warning;
+            }
+            if (!confirm(summary)) return;
+
+            var confirmedConflicts = preview.conflicts.slice();
+            var result;
+            for (var attempt = 0; attempt < 3; attempt++) {
+                var applyUrl = "/api/proxy/import?apply=1&confirmImport=true";
+                if (confirmedConflicts.length > 0) {
+                    applyUrl += "&overwriteConfirmed=true";
+                }
+                var applyResponse = await fetch(applyUrl, {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "X-CSRF-Token": getProxyTransferCsrfToken(),
+                        "X-Confirmed-Conflicts": JSON.stringify(confirmedConflicts)
+                    },
+                    credentials: "same-origin",
+                    body: content
+                });
+                result = await applyResponse.json();
+                if (!applyResponse.ok || result.error) {
+                    throw new Error(result.error || "Unable to import proxy rules");
+                }
+                if (!result.requiresConfirmation) break;
+                var changedSummary = "The current proxy rules changed after the preview. Review the updated import before continuing.";
+                if (result.conflicts.length > 0) {
+                    changedSummary += "\n\nThese existing rules will be overwritten:\n" + result.conflicts.join("\n");
+                }
+                if (result.newRules.length > 0) {
+                    changedSummary += "\n\nThese new rules will be created:\n" + result.newRules.join("\n");
+                }
+                if (result.warning) changedSummary += "\n\n" + result.warning;
+                if (!confirm(changedSummary)) return;
+                confirmedConflicts = result.conflicts.slice();
+            }
+            if (!result || result.requiresConfirmation) {
+                throw new Error("Proxy rule conflicts kept changing. Re-select the file and try again.");
+            }
+            msgbox("Imported " + result.imported.length + " proxy rule(s)");
+            listProxyEndpoints();
+        } catch (error) {
+            showProxyTransferError(error, "Unable to import proxy rules");
+        } finally {
+            input.value = "";
+        }
+    }
+
     function setUnderAttack(enable) {
         var domains = getSelectedDomains();
         if (domains.length === 0) {
             msgbox("Select at least one domain", false);
             return;
         }
-        if (!confirm((enable ? "Enable" : "Disable") + " under attack mode for " + domains.length + " domain(s)?")) return;
+        if (enable) {
+            pendingUnderAttackDomains = domains;
+            $("#underAttackMessageDomainCount").text(`Protection will be enabled for ${domains.length} selected domain${domains.length === 1 ? "" : "s"}.`);
+            $("#underAttackVisitorMessage").val("");
+            $("#underAttackMessageModal").modal({ closable: false, autofocus: false }).modal("show");
+            return;
+        }
+        if (!confirm("Disable under attack mode for " + domains.length + " domain(s)?")) return;
+        saveUnderAttackStatus(false, domains, "");
+    }
+
+    function saveUnderAttackStatus(enable, domains, message) {
         $.cjax({
             url: "/api/proxy/underAttack",
             method: "POST",
-            data: { domains: domains.join(","), enable: enable },
+            data: { domains: domains.join(","), enable: enable, message: message },
             success: function(data) {
-                if (data.error !== undefined) { msgbox(data.error, false); return; }
+                if (data.error !== undefined) {
+                    msgbox(data.error, false);
+                    $("#confirmUnderAttackMessage").removeClass("loading disabled");
+                    $("#confirmUnderAttackMessage").prop("disabled", false);
+                    return;
+                }
+                $("#underAttackMessageModal").modal("hide");
+                pendingUnderAttackDomains = [];
+                $("#confirmUnderAttackMessage").removeClass("loading disabled");
+                $("#confirmUnderAttackMessage").prop("disabled", false);
                 msgbox(enable ? "Under attack enabled" : "Under attack disabled");
                 listProxyEndpoints();
+            },
+            error: function() {
+                msgbox("Unable to update traffic protection. Check the connection and try again.", false);
+                $("#confirmUnderAttackMessage").removeClass("loading disabled");
+                $("#confirmUnderAttackMessage").prop("disabled", false);
             }
         });
     }
+
+    $("#confirmUnderAttackMessage").on("click", function() {
+        if (pendingUnderAttackDomains.length === 0) {
+            $("#underAttackMessageModal").modal("hide");
+            return;
+        }
+        let message = String($("#underAttackVisitorMessage").val() || "").trim();
+        if (Array.from(message).length > 1000) {
+            msgbox("The visitor message must be 1,000 characters or fewer", false);
+            return;
+        }
+        $(this).prop("disabled", true).addClass("loading disabled");
+        saveUnderAttackStatus(true, pendingUnderAttackDomains.slice(), message);
+    });
+
+    $("#cancelUnderAttackMessage").on("click", function() {
+        pendingUnderAttackDomains = [];
+        $("#underAttackMessageModal").modal("hide");
+    });
 
     $("#httprpEditModal .editor_back_button").on("click", function(event) {
         // Prevent click event from propagating to the modal background
@@ -2627,6 +2936,13 @@
 
     // Initialize the proxy list on page load
     $(document).ready(function() {
+        updateProxyGroupingButton();
+        $("#httpProxyList").on("change", ".uaSelect", updateProxyDomainGroupSelectionState);
+        $("#underAttackVisitorMessage").on("keydown", function(event) {
+            if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+                $("#confirmUnderAttackMessage").trigger("click");
+            }
+        });
         listProxyEndpoints(false);
 
         // Event listener for clicking on tags

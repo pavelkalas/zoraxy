@@ -77,14 +77,14 @@ func (h *ProxyHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 
 		if h.Parent.Option.DDoSRequestHandler != nil && h.Parent.Option.DDoSRequestHandler(sep) {
-			serveUnderAttackPage(w, r)
+			serveUnderAttackPage(w, r, sep)
 			h.Parent.logRequest(r, false, 503, "ddos-under-attack", domainOnly, "under-attack", sep)
 			return
 		}
 
 		/* Under attack mode */
 		if sep.IsUnderAttack() {
-			serveUnderAttackPage(w, r)
+			serveUnderAttackPage(w, r, sep)
 			h.Parent.logRequest(r, false, 503, "under-attack", domainOnly, "under-attack", sep)
 			return
 		}

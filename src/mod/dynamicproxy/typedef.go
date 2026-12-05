@@ -291,6 +291,7 @@ type ProxyEndpoint struct {
 	UseActiveLoadBalance     bool                    //Use active loadbalancing, default passive
 	Disabled                 bool                    //If the rule is disabled
 	UnderAttack              bool                    //If the rule is in "under attack" mode (serve an interstitial instead of proxying)
+	UnderAttackMessage       string                  //Optional plain-text message shown on the under-attack page
 	underAttackMu            sync.RWMutex            `json:"-"`
 	ddosSettingsMu           sync.RWMutex            `json:"-"`
 	DDoSProtectionEnabled    bool                    //Enable automatic request-threshold protection
@@ -389,6 +390,34 @@ func (ep *ProxyEndpoint) SetUnderAttack(enabled bool) {
 	}
 	ep.underAttackMu.Lock()
 	ep.UnderAttack = enabled
+	ep.underAttackMu.Unlock()
+}
+
+func (ep *ProxyEndpoint) SetUnderAttackWithMessage(enabled bool, message string) {
+	if ep == nil {
+		return
+	}
+	ep.underAttackMu.Lock()
+	ep.UnderAttack = enabled
+	ep.UnderAttackMessage = message
+	ep.underAttackMu.Unlock()
+}
+
+func (ep *ProxyEndpoint) GetUnderAttackMessage() string {
+	if ep == nil {
+		return ""
+	}
+	ep.underAttackMu.RLock()
+	defer ep.underAttackMu.RUnlock()
+	return ep.UnderAttackMessage
+}
+
+func (ep *ProxyEndpoint) SetUnderAttackMessage(message string) {
+	if ep == nil {
+		return
+	}
+	ep.underAttackMu.Lock()
+	ep.UnderAttackMessage = message
 	ep.underAttackMu.Unlock()
 }
 

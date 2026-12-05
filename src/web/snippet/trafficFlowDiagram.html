@@ -473,7 +473,7 @@
     <div id="diagram-toolbar">
         <div class="diagram-heading">
             <h2>Traffic flow by website</h2>
-            <p>Today's page requests and configured upstreams · choose one site or a whole domain group</p>
+            <p>Today's requests and configured upstreams · choose one site or a whole domain group</p>
         </div>
         <select id="domain-filter" aria-label="Filter traffic diagram by website">
             <option value="all">All websites</option>
@@ -481,12 +481,12 @@
     </div>
     <div id="diagram-summary" aria-live="polite">
         <div class="diagram-summary-card">
-            <span class="diagram-summary-label">Page requests today</span>
+            <span class="diagram-summary-label">Requests today</span>
             <strong class="diagram-summary-value" id="summaryRequests">-</strong>
             <span class="diagram-summary-note">for selected website(s)</span>
         </div>
         <div class="diagram-summary-card">
-            <span class="diagram-summary-label">Proxy rules</span>
+            <span class="diagram-summary-label">Proxy targets</span>
             <strong class="diagram-summary-value" id="summaryRules">-</strong>
             <span class="diagram-summary-note" id="summaryRulesNote">enabled</span>
         </div>
@@ -674,7 +674,7 @@
     /* Build a rounded-rect node group */
     function buildProxyNode(proxy, x, y) {
         const g = svgEl("g", { class: "proxy-node" + (proxy.disabled ? " disabled" : "") + (proxy.underAttack ? " under-attack" : "") });
-        const description = `${proxy.domain}: ${fmtCount(proxy.requestCount)} page requests today; ${proxy.disabled ? "disabled" : "enabled"}${proxy.underAttack ? "; protection active" : ""}`;
+        const description = `${proxy.domain}: ${fmtCount(proxy.requestCount)} requests today; ${proxy.upstreams.length} configured upstream${proxy.upstreams.length === 1 ? "" : "s"}; ${proxy.disabled ? "disabled" : "enabled"}${proxy.underAttack ? "; protection active" : ""}`;
         const title = svgEl("title");
         title.textContent = description;
         g.appendChild(title);
@@ -707,7 +707,7 @@
 
         // Request count
         const countEl = svgEl("text", { x: x + 10, y: y + 36, class: "node-count" });
-        countEl.textContent = fmtCount(proxy.requestCount) + " pages";
+        countEl.textContent = fmtCount(proxy.requestCount) + " requests";
         g.appendChild(countEl);
 
         // Upstream count hint
@@ -721,7 +721,7 @@
     function buildUpstreamNode(upstream, x, y) {
         const g = svgEl("g", { class: "upstream-node" + (upstream.inactive ? " inactive" : "") });
         const title = svgEl("title");
-        title.textContent = `${upstream.origin}: used by ${upstream.uses} selected proxy rule${upstream.uses === 1 ? "" : "s"}`;
+        title.textContent = `${upstream.origin}: used by ${upstream.uses} proxy target${upstream.uses === 1 ? "" : "s"}`;
         g.appendChild(title);
         const rx = 8;
         g.appendChild(svgEl("rect", {
@@ -745,7 +745,7 @@
         }
 
         const countEl = svgEl("text", { x: x + 10, y: y + 34, class: "node-count" });
-        countEl.textContent = upstream.uses + " selected rule" + (upstream.uses === 1 ? "" : "s");
+        countEl.textContent = upstream.uses + " proxy target" + (upstream.uses === 1 ? "" : "s");
         g.appendChild(countEl);
 
         return g;
@@ -1060,7 +1060,7 @@
             _lastData = data;
             renderDiagram(data);
             document.querySelector(".diagram-heading p").textContent =
-                "Today's page requests and configured upstreams · choose one site or a whole domain group";
+                "Today's requests and configured upstreams · choose one site or a whole domain group";
             _hasLoadedDiagram = true;
             if (_firstLoad) {
                 _firstLoad = false;

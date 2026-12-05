@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -111,13 +112,13 @@ func filterProxyConfigFilename(filename string) string {
 }
 
 func SaveReverseProxyConfig(endpoint *dynamicproxy.ProxyEndpoint) error {
-	//Get filename for saving
-	filename := filepath.Join(CONF_HTTP_PROXY, endpoint.RootOrMatchingDomain+".config")
-	if endpoint.ProxyType == dynamicproxy.ProxyTypeRoot {
-		filename = filepath.Join(CONF_HTTP_PROXY, "root.config")
+	if endpoint == nil {
+		return errors.New("proxy endpoint is nil")
 	}
-
-	filename = filterProxyConfigFilename(filename)
+	filename, err := proxyConfigPath(endpoint.RootOrMatchingDomain, endpoint.ProxyType)
+	if err != nil {
+		return err
+	}
 
 	//Save config to file
 	js, err := json.MarshalIndent(endpoint, "", " ")
@@ -125,21 +126,103 @@ func SaveReverseProxyConfig(endpoint *dynamicproxy.ProxyEndpoint) error {
 		return err
 	}
 
-	return os.WriteFile(filename, js, 0775)
+	existing, readErr := os.ReadFile(filename)
+	if readErr == nil {
+		if string(existing) == string(js) {
+			return nil
+		}
+		if err := snapshotProxyConfig(endpoint.RootOrMatchingDomain, filename); err != nil {
+			if SystemWideLogger != nil {
+				SystemWideLogger.PrintAndLog("proxy-config", "Unable to snapshot proxy config before updating "+endpoint.RootOrMatchingDomain, err)
+			}
+			return fmt.Errorf("unable to create a proxy configuration snapshot: %w", err)
+		}
+	} else if !errors.Is(readErr, os.ErrNotExist) {
+		return readErr
+	}
+	return writeProxyConfigAtomically(filename, js)
 }
 
 func RemoveReverseProxyConfig(endpoint string) error {
-	filename := filepath.Join(CONF_HTTP_PROXY, endpoint+".config")
+	proxyType := dynamicproxy.ProxyTypeHost
 	if endpoint == "/" {
-		filename = filepath.Join(CONF_HTTP_PROXY, "/root.config")
+		proxyType = dynamicproxy.ProxyTypeRoot
 	}
-
-	filename = filterProxyConfigFilename(filename)
+	filename, err := proxyConfigPath(endpoint, proxyType)
+	if err != nil {
+		return err
+	}
 
 	if !utils.FileExists(filename) {
 		return errors.New("target endpoint not exists")
 	}
+	if err := snapshotProxyConfig(endpoint, filename); err != nil {
+		if SystemWideLogger != nil {
+			SystemWideLogger.PrintAndLog("proxy-config", "Unable to snapshot proxy config before removing "+endpoint, err)
+		}
+		return fmt.Errorf("unable to create a proxy configuration snapshot: %w", err)
+	}
 	return os.Remove(filename)
+}
+
+func writeProxyConfigAtomically(filename string, data []byte) error {
+	directory := filepath.Dir(filename)
+	if err := os.MkdirAll(directory, 0775); err != nil {
+		return err
+	}
+	temp, err := os.CreateTemp(directory, ".proxy-config-*.tmp")
+	if err != nil {
+		return err
+	}
+	tempPath := temp.Name()
+	defer os.Remove(tempPath)
+	mode := os.FileMode(0775)
+	if info, err := os.Stat(filename); err == nil {
+		mode = info.Mode().Perm()
+	} else if !errors.Is(err, os.ErrNotExist) {
+		temp.Close()
+		return err
+	}
+	if err := temp.Chmod(mode); err != nil {
+		temp.Close()
+		return err
+	}
+	if _, err := temp.Write(data); err != nil {
+		temp.Close()
+		return err
+	}
+	if err := temp.Sync(); err != nil {
+		temp.Close()
+		return err
+	}
+	if err := temp.Close(); err != nil {
+		return err
+	}
+
+	if runtime.GOOS != "windows" {
+		return os.Rename(tempPath, filename)
+	}
+	if _, err := os.Stat(filename); errors.Is(err, os.ErrNotExist) {
+		return os.Rename(tempPath, filename)
+	} else if err != nil {
+		return err
+	}
+
+	previousPath := tempPath + ".previous"
+	if err := os.Rename(filename, previousPath); err != nil {
+		return err
+	}
+	if err := os.Rename(tempPath, filename); err != nil {
+		restoreErr := os.Rename(previousPath, filename)
+		if restoreErr != nil {
+			return fmt.Errorf("replace failed: %v; restoring previous config failed: %w", err, restoreErr)
+		}
+		return err
+	}
+	if err := os.Remove(previousPath); err != nil && SystemWideLogger != nil {
+		SystemWideLogger.PrintAndLog("proxy-config", "Unable to remove previous atomic-write temporary file", err)
+	}
+	return nil
 }
 
 // Get the default root config that point to the internal static web server

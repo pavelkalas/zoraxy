@@ -204,6 +204,9 @@
                     <a class="item" tag="realms">
                         <i class="simplistic key icon"></i> Realms
                     </a>
+                    <a class="item" tag="adminops" style="display:none;">
+                        <i class="simplistic clipboard list icon"></i> Audit &amp; Backups
+                    </a>
                     <!-- Installed Plugins -->
                     <cx id="pluginMenu">
                         <a class="item" style="pointer-events: none; user-select: none; opacity: 0.6;">
@@ -271,6 +274,8 @@
                 <div id="users" class="functiontab" target="users.html"></div>
                 <!-- Authentication realms -->
                 <div id="realms" class="functiontab" target="authrealms.html"></div>
+                <!-- Audit log and proxy configuration backups -->
+                <div id="adminops" class="functiontab" target="adminops.html"></div>
 
                 <!-- Up Time Monitor -->
                 <div id="utm" class="functiontab" target="uptime.html"></div>
@@ -533,6 +538,9 @@
                 if (Array.isArray(perms)) {
                     applyPermissions(perms);
                 }
+            });
+            $.get("/api/admin/tools", function(){
+                $("#mainmenu a.item[tag='adminops']").show();
             });
 
             function logout() {
