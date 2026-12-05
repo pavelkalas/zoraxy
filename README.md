@@ -1,264 +1,117 @@
-![](./img/title.png)
+![Zoraxy](./img/title.png)
 
-# Zoraxy
+# Zoraxy Enterprise
 
-A general purpose HTTP reverse proxy and forwarding tool. Now written in Go!
+**A community-maintained fork of Zoraxy, the general-purpose reverse proxy and network gateway.**
 
-### Features
+> **Project and authorship:** This repository is a fork of [Zoraxy](https://github.com/tobychui/zoraxy), originally created by **Toby Chui**. It is not the official upstream project. The upstream project and its original author remain credited; this fork adds the features described below.
 
-- Simple to use interface with detail in-system instructions
-- Reverse Proxy (HTTP/2)
-  - Virtual Directory
-  - WebSocket Proxy (automatic, no set-up needed) 
-  - Basic Auth
-  - Alias Hostnames
-  - Custom Headers
-  - Load Balancing
-- Redirection Rules
-- TLS / SSL setup and deploy
-  - ACME features like auto-renew to serve your sites in http**s**
-  - SNI support (and SAN certs)
-  - DNS Challenge for Let's Encrypt and [these DNS providers](https://go-acme.github.io/lego/dns/)
-- Blacklist / Whitelist by country or IP address (single IP, CIDR or wildcard for beginners)
-- Stream Proxy (TCP & UDP)
-- Integrated Up-time Monitor
-- Web-SSH Terminal
-- Plugin System
-- Utilities
-  - CIDR IP converters
-  - mDNS Scanner
-  - Wake-On-Lan
-  - Debug Forward Proxy
-  - IP Scanner
-  - Port Scanner
-- Community Contributed Features
-  - Forward-Auth Support (e.g. Authelia, Authentik)
-  - Oauth2 Support 
-  - reCAPTCHA 
+## What's new in this fork
 
-- Others
-  - Basic single-admin management mode
-  - External permission management system for easy system integration
-  - SMTP config for password reset
-  - Dark Theme Mode
+- **Active Directory and LDAP realms** — configure multiple directory servers, including LDAP, LDAPS, and StartTLS connections. Choose a default login realm and select a realm for each protected HTTP proxy.
+- **Safer directory account management** — sync directory users, explicitly link them to existing Zoraxy accounts by stable directory identity, or provision new accounts. Newly provisioned accounts have no permissions until an administrator assigns them.
+- **Group-based access rules** — set an allowed group for a realm and optionally require an additional direct group membership for an individual proxy.
+- **Per-proxy DDoS protection** — configure request thresholds and detection windows; automatically enable Under Attack protection, set an automatic unblock duration or unblock manually, and optionally send alerts through ntfy.sh. Defaults are 1,200 requests per 60 seconds and a 10-minute block.
+- **Improved dashboard and traffic view** — quick-action tiles, clearer proxy management, and traffic statistics that can be filtered to a specific site or domain pattern.
+- **Updated sign-in experience** — a redesigned login page shows the Zoraxy Enterprise identity and lets users select an available authentication realm.
 
-## Downloads
+## Features
 
-[Windows](https://github.com/tobychui/zoraxy/releases/latest/download/zoraxy_windows_amd64.exe)
-/ [Linux (amd64)](https://github.com/tobychui/zoraxy/releases/latest/download/zoraxy_linux_amd64)
-/ [Linux (arm64)](https://github.com/tobychui/zoraxy/releases/latest/download/zoraxy_linux_arm64)
+Zoraxy provides a web-based interface for managing reverse-proxy and network-gateway services, including:
 
-For other systems or architectures, please see [Releases](https://github.com/tobychui/zoraxy/releases/latest/) 
+- HTTP/2 reverse proxying, virtual directories, WebSockets, alias hostnames, custom headers, and load balancing.
+- Redirection rules, TCP/UDP stream proxying, and host-based routing.
+- TLS certificate management, ACME auto-renewal, SNI/SAN certificates, and DNS challenges through supported providers.
+- IP and country-based allow/deny lists, uptime monitoring, traffic statistics, and configurable logging.
+- User and permission management, LDAP/AD, Basic Auth, Forward Auth, OAuth2, and reCAPTCHA integrations.
+- DNS, network, and system utilities, including CIDR conversion, mDNS discovery, Wake-on-LAN, and IP/port scanning.
+- A plugin system and web-based SSH client for supported Linux systems.
+- Standalone administration, optional external permission management, SMTP password-reset configuration, and dark theme.
 
-## Getting Started
+For upstream project details and documentation, see the [Zoraxy wiki](https://github.com/tobychui/Zoraxy/wiki). Fork-specific behavior is documented in this README and in the relevant settings pages.
 
-[Installing Zoraxy Reverse Proxy: Your Gateway to Efficient Web Routing](https://geekscircuit.com/installing-zoraxy-reverse-proxy-your-gateway-to-efficient-web-routing/)
+The original project also provides a [getting-started guide](https://github.com/tobychui/zoraxy/wiki/Getting-Started), [FAQ](https://github.com/tobychui/zoraxy/wiki/FAQ---Frequently-Asked-Questions), and [screenshots](https://github.com/tobychui/zoraxy/wiki/Screenshots). An experimental [Nginx-to-Zoraxy configuration converter](https://zoraxy.aroz.org/nginx2zoraxy.html) is available separately.
 
-Thank you for the well written and easy to follow tutorial by Reddit user [itsvmn](https://www.reddit.com/user/itsvmn/)! 
-If you have no background in setting up reverse proxy or web routing, you should check this out before you start setting up your Zoraxy. 
+## Quick start
 
-### Switching from Nginx / NPM? 
-Check out our new (experimental) nginx to Zoraxy config converter!
+### Build from source
 
-[Launch Config Converter](https://zoraxy.aroz.org/nginx2zoraxy.html)
+The Go toolchain version must meet the requirement declared in [`src/go.mod`](./src/go.mod) (currently Go 1.26.10 or newer).
 
-## Build from Source
-
-Requires Go 1.23 or higher
-
-```bash
-git clone https://github.com/tobychui/zoraxy
-cd ./zoraxy/src/
-go mod tidy
+```powershell
+git clone https://github.com/pavelkalas/zoraxy.git
+cd zoraxy\src
 go build
-
-sudo ./zoraxy -port=:8000
+.\zoraxy.exe -port=:8000
 ```
 
-## Usage
+On Linux or macOS, run the generated binary as `./zoraxy -port=:8000`. Open `http://localhost:8000` and follow the first-run setup.
 
-Zoraxy provides basic authentication system for standalone mode. To use it in standalone mode, follow the instructions below for your desired deployment platform.
+Use `go run . -h` (or `.\zoraxy.exe -h` after building) to see the available command-line options. Avoid exposing the management interface directly to the public internet; restrict access with a firewall or a trusted network.
 
-### Standalone Mode
+### Docker
 
-Standalone mode is the default mode for Zoraxy. This allows a single account to manage your reverse proxy server just like a basic home router. This mode is suitable for new owners to homelabs or makers starting growing their web services into multiple servers. A full "Getting Started" guide can be found [here](https://github.com/tobychui/zoraxy/wiki/Getting-Started).
+See the [Docker guide](./docker/README.md) for container setup and deployment options.
 
-#### Linux
+### Releases
 
-```bash
-sudo ./zoraxy -port=:8000
-```
+Check this repository's [Releases](https://github.com/pavelkalas/zoraxy/releases) for fork builds, if published. Binaries from the [upstream Zoraxy releases](https://github.com/tobychui/zoraxy/releases) may not include the fork-specific features described here.
 
-#### Windows
+## Active Directory and LDAP
 
-Download the binary executable and double click the binary file to start it.
+1. Open **Realms** in the global navigation and add a directory realm. Configure its LDAP URL, Base DN, user search filter, and optional service account.
+2. Select the realm's allowed group. If left blank, the realm uses the default **Users** container behavior; a configured group requires direct group membership.
+3. Optionally select a default login realm. This preselects the realm on the sign-in page; users can still choose another available realm.
+4. To use directory authentication for a website, open that HTTP proxy's **Security** settings and select the realm. You can also require an additional direct group membership for that proxy.
+5. Use the directory user sync and account-linking controls to associate directory identities with Zoraxy accounts.
 
-#### Raspberry Pi
+Existing local accounts are not automatically linked based only on a matching username. Link them explicitly. New accounts provisioned from a directory start without permissions; an administrator must grant access. Use LDAPS or StartTLS where possible. Plain LDAP should only be used on a trusted network.
 
-The installation method is same as Linux. If you are using a Raspberry Pi 4 or newer models, pick the arm64 release. For older version of Pis, use the arm (armv6) version instead.
+## DDoS protection
 
-#### Other ARM SBCs or Android phone with Termux
+DDoS protection is configured separately for each HTTP proxy rule. Set the request limit and detection window, choose whether to enable Under Attack protection automatically, and configure automatic expiry or manual unblocking. ntfy.sh notifications can be enabled by providing a topic. The default threshold is 1,200 requests in 60 seconds, with a 600-second block duration.
 
-The installation method is same as Linux. For other ARM SBCs, please refer to your SBC's CPU architecture and pick the one that is suitable for your device. 
-
-#### Docker
-
-See the [/docker](https://github.com/tobychui/zoraxy/tree/main/docker) folder for more details.
-
-### Start Parameters
-
-```
-Usage of zoraxy:
-  -acmetestmode
-        Run ACME in test/staging mode
-  -autorenew int
-        ACME auto TLS/SSL certificate renew check interval (seconds) (default 86400)
-  -cfgupgrade
-        Enable auto config upgrade if breaking change is detected (default true)
-  -conf string
-        Configuration folder path (default "./conf")
-  -db string
-        Database backend to use (leveldb, boltdb, auto) Note that fsdb will be used on unsupported platforms like RISCV (default "auto")
-  -dbpath string
-        Database path (default "./sys.db")
-  -default_inbound_enabled
-        If web server is enabled by default (default true)
-  -default_inbound_port int
-        Default web server listening port (default 443)
-  -dev
-        Use external web folder for UI development
-  -docker
-        Run Zoraxy in docker compatibility mode
-  -earlyrenew int
-        Number of days to early renew a soon expiring certificate (days) (default 30)
-  -enablelog
-        Enable system wide logging, set to false for writing log to STDOUT only (default true)
-  -experimental_proxy_protocol
-        Enable PROXY protocol v1/v2 support for TLS listener (experimental)
-  -fastgeoip
-        Enable high speed geoip lookup, require 1GB extra memory (Not recommend for low end devices)
-  -log string
-        Log folder path (default "./log")
-  -mdns
-        Enable mDNS scanner and transponder (default true)
-  -mdnsname string
-        mDNS name, leave empty to use default (zoraxy_{node-uuid}.local)
-  -noauth
-        Disable authentication for management interface
-  -plugin string
-        Plugin folder path (default "./plugins")
-  -port string
-        Management web interface listening port (default ":8000")
-  -reset_ac
-        Reset admin account username and password to default and exit
-  -sshlb
-        Allow loopback web ssh connection (DANGER)
-  -tmp string
-        Temporary folder path (default "./tmp")
-  -update_geoip
-        Download the latest GeoIP data and exit
-  -uuid string
-        sys.uuid file path (default "./sys.uuid")
-  -version
-        Show version of this server
-  -webroot string
-        Static web server root folder. Only allow change in start paramters (default "./www")
-```
-
-### External Permission Management Mode
-
-If you already have an upstream reverse proxy server in place with permission management, you can use Zoraxy in noauth mode. To enable noauth mode, start Zoraxy with the following flag:
-
-```bash
-./zoraxy -noauth=true
-```
-
-> [!WARNING]
-> For security reasons, you should only enable no-auth if you are running Zoraxy in a trusted environment or with another authentication management proxy in front.*
-
-## Screenshots
-
-![](img/screenshots/1.png)
-
-![](img/screenshots/2.png)
-
-More screenshots on the wikipage [Screenshots](https://github.com/tobychui/zoraxy/wiki/Screenshots)!
-
-## FAQ
-
-There is a wikipage with [Frequently-Asked-Questions](https://github.com/tobychui/zoraxy/wiki/FAQ---Frequently-Asked-Questions)!
-
-## Global Area Network Controller
-
-Moved to official plugin repo, see [ztnc](https://github.com/aroz-online/zoraxy-official-plugins/tree/main/src/ztnc) plugin
+These controls provide rate-based mitigation; they are not a substitute for upstream network-level DDoS protection.
 
 ## Web SSH
 
-Web SSH currently only supports Linux based OSes. The following platforms are supported:
+Web SSH supports Linux targets on `amd64` and `arm64`; `armv6` and `386` are experimental. Loopback connections are disabled by default. Only enable them for a trusted use case, using `-sshlb=true`.
 
-- linux/amd64
-- linux/arm64
-- linux/armv6 (experimental)
-- linux/386 (experimental)
+The Global Area Network Controller is maintained separately as the [Zoraxy TNZC plugin](https://github.com/aroz-online/zoraxy-official-plugins/tree/main/src/ztnc).
 
-### Loopback Connection
+## Security notes
 
-Loopback web SSH connections, by default, are disabled. This means that if you are trying to connect to an address like 127.0.0.1 or localhost, the system will reject your connection for security reasons. To enable loopback for testing or development purpose, use the following flags to override the loopback checking:
+- Keep the management interface on a trusted network and use strong administrator credentials.
+- Prefer LDAPS or StartTLS for directory authentication. Avoid sending credentials over unencrypted LDAP on untrusted networks.
+- Review realm and proxy group restrictions carefully. Realm-level and proxy-level group requirements are cumulative.
+- Directory-provisioned accounts have no access until permissions are assigned by an administrator.
+- Do not enable authentication bypass options such as `-noauth` on an internet-facing instance.
 
-```bash
-./zoraxy -sshlb=true
-```
+## Documentation and support
 
-## Community Maintained Sections
+- [Fork issues](https://github.com/pavelkalas/zoraxy/issues)
+- [Upstream Zoraxy wiki](https://github.com/tobychui/Zoraxy/wiki)
+- [Upstream project repository](https://github.com/tobychui/zoraxy)
 
-Some section of Zoraxy are contributed by our amazing community and if you have any issues regarding those sections, it would be more efficient if you can tag them directly when creating an issue report.
+Please include the Zoraxy version, deployment method, relevant configuration details, and reproducible steps when reporting a problem. Do not publish passwords, tokens, private keys, or other sensitive configuration.
+For security-sensitive reports, contact the maintainers privately rather than posting exploit details in a public issue.
 
-- Forward Auth [@james-d-elliott](https://github.com/james-d-elliott)
+## Credits and original authorship
 
-  - (Legacy) Authelia Support added by [@7brend7](https://github.com/7brend7)
+This fork builds on the work of the original Zoraxy project. **Toby Chui is the original author and primary author of Zoraxy.** The upstream project's contributors and their work remain acknowledged; fork-specific changes do not replace or diminish that authorship.
 
-  - (Legacy) Authentik Support added by [@JokerQyou](https://github.com/JokerQyou)
-
-- Oauth2 [@kjagosz](https://github.com/kjagosz)
-
-- ACME
-
-  - ACME integration (Looking for maintainer)
-
-  - DNS Challenge by [@zen8841](https://github.com/zen8841)
-
-- Docker Container List by [@eyerrock](https://github.com/eyerrock)
-
-- Change Log [@Morethanevil](https://github.com/Morethanevil)
-
-### Looking for Maintainer
-
-- ACME integration (Auto-renew & Zoraxy integration)
-
-- Zoraxy Auth (Build-in basic SSO feature) 
-
-- Logging (including analysis & attack prevention) Module
-
-Thank you so much for your contributions!
-
-### Notes on Security Advisories
-
-Due to recent automated / AI generated advisories, we will no longer accept security advisories directly open on Github.
-
-If you spot a secuity issue and want to create a security advisories, please contact us via Discord and provide your Github username. Then we will assign you an advisory number for filling in your advisory title. For advisories that do not have a advisory number, we will close it immediately.
-
-**Updates 2026-06-26**
-
-Due to recent floods of AI generated security advisory, Private vulnerability reporting feature of this repo is temporary closed. If you have a critical issue to report, you can reach our maintainer on Discord. 
-
-## Sponsor This Project
-
-If you like the project and want to support us, please consider a donation. You can use the links below
-
-- [tobychui (Primary author)](https://paypal.me/tobychui)
-- [PassiveLemon (Docker compatibility maintainer)](https://github.com/PassiveLemon)
+- Original project: [tobychui/zoraxy](https://github.com/tobychui/zoraxy)
+- Primary author: [Toby Chui](https://github.com/tobychui)
+- Forward Auth: [James Elliott](https://github.com/james-d-elliott); legacy Authelia support: [7brend7](https://github.com/7brend7); legacy Authentik support: [JokerQyou](https://github.com/JokerQyou).
+- OAuth2: [kjagosz](https://github.com/kjagosz); DNS challenge: [zen8841](https://github.com/zen8841).
+- Docker container list: [eyerock](https://github.com/eyerock); change log: [Morethanevil](https://github.com/Morethanevil).
+- Other upstream contributors: [contributors graph](https://github.com/tobychui/zoraxy/graphs/contributors).
+- Original project support: [Toby Chui](https://paypal.me/tobychui); Docker compatibility sponsorship/maintenance: [PassiveLemon](https://github.com/PassiveLemon).
 
 ## License
 
-This project is open-sourced under AGPL. I open-sourced this project so everyone can check for security issues and benefit all users. **This software is intended to be free of charge. If you have acquired this software from a third-party seller, the authors of this repository bears no responsibility for any technical difficulties assistance or support.**
+This project is distributed under the **GNU Affero General Public License, version 3 (AGPL-3.0)**; see [`LICENSE`](./LICENSE).
 
+In practical terms, the AGPL permits use, modification, and redistribution subject to its conditions. “Free software” refers to users' freedoms, not necessarily to price; the license does not prohibit charging for copies or services. When you distribute the software or a modified version, you must comply with the license's source-availability and notice requirements. In particular, section 13 requires operators who make a modified version available for remote interaction over a network to offer those users access to the corresponding source code. The license also disclaims warranties and limits liability.
+
+This is a plain-language summary, not legal advice. Read the full [license text](./LICENSE) for the applicable terms.
