@@ -169,6 +169,9 @@ func TestListUserObjects(t *testing.T) {
 	defer os.RemoveAll(tmpDir)
 
 	_ = agent.CreateUserAccountFull("carol", "pass", "carol@example.com", DefaultRoleName, false)
+	if err := agent.SetUserRealmLink("carol", &UserRealmLink{RealmID: "realm-a", DirectoryUsername: "carol.ad"}); err != nil {
+		t.Fatalf("SetUserRealmLink selhalo: %v", err)
+	}
 
 	users := agent.ListUserObjects()
 	if len(users) != 1 {
@@ -176,6 +179,30 @@ func TestListUserObjects(t *testing.T) {
 	}
 	if users[0].Username != "carol" || users[0].Email != "carol@example.com" || users[0].Role != DefaultRoleName {
 		t.Fatalf("špatný výstup ListUserObjects: %+v", users[0])
+	}
+	if users[0].RealmID != "realm-a" || users[0].DirectoryUsername != "carol.ad" {
+		t.Fatalf("špatný odkaz na realm v ListUserObjects: %+v", users[0])
+	}
+}
+
+func TestUserRealmLinkMustBeUnique(t *testing.T) {
+	agent, tmpDir := newTestAuthAgent(t)
+	defer os.RemoveAll(tmpDir)
+
+	_ = agent.CreateUserAccount("alice", "pass", "")
+	_ = agent.CreateUserAccount("bob", "pass", "")
+	link := &UserRealmLink{RealmID: "realm-a", DirectoryUsername: "alice.ad"}
+	if err := agent.SetUserRealmLink("alice", link); err != nil {
+		t.Fatalf("SetUserRealmLink selhalo: %v", err)
+	}
+	if err := agent.SetUserRealmLink("bob", &UserRealmLink{RealmID: "realm-a", DirectoryUsername: "ALICE.AD"}); err == nil {
+		t.Fatal("stejný účet v adresáři nesmí být propojen s více lokálními účty")
+	}
+	if err := agent.SetUserRealmLink("alice", nil); err != nil {
+		t.Fatalf("odpojení účtu selhalo: %v", err)
+	}
+	if link, err := agent.GetUserRealmLink("alice"); err != nil || link != nil {
+		t.Fatalf("odkaz měl být smazán; link=%+v, err=%v", link, err)
 	}
 }
 
@@ -207,6 +234,8 @@ func TestPermissionForPath(t *testing.T) {
 
 	cases := map[string]string{
 		"/api/users/list":             PermissionUsers,
+		"/api/realms/save":            PermissionAuthRealms,
+		"/api/realms/default":         PermissionAuthRealms,
 		"/api/proxy/list":             PermissionHttpRp,
 		"/api/proxy/setIncoming":      PermissionIngress,
 		"/api/cert/list":              PermissionCert,

@@ -183,10 +183,15 @@ func (a *AuthAgent) ValidateUsernameAndPasswordWithReason(username string, passw
 
 // Login the user by creating a valid session for this user
 func (a *AuthAgent) LoginUserByRequest(w http.ResponseWriter, r *http.Request, username string, rememberme bool) {
+	a.LoginUserByRequestInRealm(w, r, username, rememberme, "local")
+}
+
+func (a *AuthAgent) LoginUserByRequestInRealm(w http.ResponseWriter, r *http.Request, username string, rememberme bool, realmID string) {
 	session, _ := a.SessionStore.Get(r, a.SessionName)
 
 	session.Values["authenticated"] = true
 	session.Values["username"] = username
+	session.Values["realmID"] = realmID
 	session.Values["rememberMe"] = rememberme
 
 	//Check if remember me is clicked. If yes, set the maxage to 1 week.
@@ -196,6 +201,18 @@ func (a *AuthAgent) LoginUserByRequest(w http.ResponseWriter, r *http.Request, u
 		session.Options = newSessionOptions(r, 3600*1) //One hour
 	}
 	session.Save(r, w)
+}
+
+func (a *AuthAgent) GetLoginRealm(r *http.Request) string {
+	session, err := a.SessionStore.Get(r, a.SessionName)
+	if err != nil {
+		return ""
+	}
+	realmID, _ := session.Values["realmID"].(string)
+	if realmID == "" {
+		return "local"
+	}
+	return realmID
 }
 
 func newSessionOptions(r *http.Request, maxAge int) *sessions.Options {
@@ -415,6 +432,7 @@ func (a *AuthAgent) UnregisterUser(username string) error {
 	a.Database.Delete("auth", "domains/"+username)
 	a.Database.Delete("auth", "domainsall/"+username)
 	a.Database.Delete("auth", "perm/"+username)
+	a.Database.Delete("auth", userRealmLinkKey(username))
 	return nil
 }
 

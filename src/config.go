@@ -88,7 +88,10 @@ func LoadReverseProxyConfig(configFilepath string) error {
 			return err
 		}
 
-		dynamicProxyRouter.AddProxyRouteToRuntime(readyProxyEndpoint)
+		if err := dynamicProxyRouter.AddProxyRouteToRuntime(readyProxyEndpoint); err != nil {
+			return err
+		}
+		ddosProtectionManager.ResumeAutoUnblock(readyProxyEndpoint)
 	default:
 		return errors.New("not supported proxy type")
 	}

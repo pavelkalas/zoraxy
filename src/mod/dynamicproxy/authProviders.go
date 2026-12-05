@@ -2,8 +2,10 @@ package dynamicproxy
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"regexp"
+	"strconv"
 
 	"imuslab.com/zoraxy/mod/auth"
 	"imuslab.com/zoraxy/mod/netutils"
@@ -60,6 +62,49 @@ func handleAuthProviderRouting(sep *ProxyEndpoint, w http.ResponseWriter, r *htt
 	case AuthMethodZorxAuth:
 		err := h.handleZorxAuth(w, r, sep)
 		if err != nil {
+			clientIP := h.Parent.GetClientIPForEndpoint(r, sep)
+			h.Parent.Option.Logger.LogHTTPRequest(r, "host-http", 401, requestHostname, "", clientIP)
+			return true
+		}
+	case AuthMethodLDAP:
+		settings := sep.AuthenticationProvider
+		proxyAllowedGroup := settings.LDAPProxyAllowedGroup
+		var realmErr error
+		if settings.LDAPRealmID != "" {
+			if h.Parent.Option.LDAPRealmResolver == nil {
+				realmErr = errors.New("LDAP realm resolver is not configured")
+			} else {
+				settings, realmErr = h.Parent.Option.LDAPRealmResolver(settings.LDAPRealmID)
+			}
+		}
+		debugEnabled := sep.AuthenticationProvider.LDAPDebug || (settings != nil && settings.LDAPDebug)
+		debugLDAP := func(message string, originalError error) {
+			if debugEnabled {
+				h.Parent.Option.Logger.PrintAndLog(
+					"ldap-auth-debug",
+					"endpoint "+sep.RootOrMatchingDomain+": "+message,
+					originalError,
+				)
+			}
+		}
+		if realmErr != nil {
+			debugLDAP("unable to load selected LDAP realm", realmErr)
+			err := fmt.Errorf("load LDAP realm: %w", realmErr)
+			w.Header().Set("WWW-Authenticate", `Basic realm="Restricted"`)
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = w.Write([]byte("401 - Unauthorized"))
+			h.Parent.Option.Logger.PrintAndLog("ldap-auth", "LDAP authentication failed for endpoint "+sep.RootOrMatchingDomain, err)
+			clientIP := h.Parent.GetClientIPForEndpoint(r, sep)
+			h.Parent.Option.Logger.LogHTTPRequest(r, "host-http", 401, requestHostname, "", clientIP)
+			return true
+		}
+		err := handleLDAPAuthWithAdditionalGroup(w, r, settings, proxyAllowedGroup, debugLDAP)
+		if err != nil {
+			h.Parent.Option.Logger.PrintAndLog(
+				"ldap-auth",
+				"LDAP authentication failed for endpoint "+sep.RootOrMatchingDomain,
+				err,
+			)
 			clientIP := h.Parent.GetClientIPForEndpoint(r, sep)
 			h.Parent.Option.Logger.LogHTTPRequest(r, "host-http", 401, requestHostname, "", clientIP)
 			return true
@@ -169,6 +214,31 @@ func handleBasicAuth(w http.ResponseWriter, r *http.Request, pe *ProxyEndpoint) 
 		return errors.New("unauthorized")
 	}
 
+	return nil
+}
+
+func handleLDAPAuth(w http.ResponseWriter, r *http.Request, settings *AuthenticationProvider, debugLog ldapDebugLogFunc) error {
+	return handleLDAPAuthWithAdditionalGroup(w, r, settings, "", debugLog)
+}
+
+func handleLDAPAuthWithAdditionalGroup(w http.ResponseWriter, r *http.Request, settings *AuthenticationProvider, additionalGroup string, debugLog ldapDebugLogFunc) error {
+	username, password, ok := r.BasicAuth()
+	var err error
+	if !ok {
+		err = errors.New("missing Basic Authentication credentials")
+		debugLDAP(debugLog, "request did not include Basic Authentication credentials", nil)
+	} else {
+		debugLDAP(debugLog, "Basic Authentication username received: "+strconv.Quote(username)+"; password redacted", nil)
+		err = authenticateLDAPWithAdditionalGroup(settings, username, password, additionalGroup, debugLog)
+	}
+	if err != nil {
+		w.Header().Set("WWW-Authenticate", `Basic realm="Restricted"`)
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = w.Write([]byte("401 - Unauthorized"))
+		return err
+	}
+
+	r.Header.Set("X-Remote-User", username)
 	return nil
 }
 

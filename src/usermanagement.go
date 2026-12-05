@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"imuslab.com/zoraxy/mod/auth"
+	"imuslab.com/zoraxy/mod/dynamicproxy"
 	"imuslab.com/zoraxy/mod/utils"
 )
 
@@ -106,6 +107,42 @@ func handleUserUpdate(w http.ResponseWriter, r *http.Request) {
 	if !authAgent.UserExists(username) {
 		utils.SendErrorResponse(w, "user not found")
 		return
+	}
+
+	if _, hasRealmID := r.Form["realmID"]; hasRealmID {
+		realmID := strings.TrimSpace(r.FormValue("realmID"))
+		if realmID == "" || realmID == localAccountRealmID {
+			if err := authAgent.SetUserRealmLink(username, nil); err != nil {
+				utils.SendErrorResponse(w, err.Error())
+				return
+			}
+		} else {
+			realm, err := authRealms.get(realmID)
+			if err != nil {
+				utils.SendErrorResponse(w, "selected directory realm does not exist")
+				return
+			}
+			directoryUsername := strings.TrimSpace(r.FormValue("directoryUsername"))
+			debugLDAPUserLookup := func(message string, originalError error) {
+				if realm.Provider.LDAPDebug {
+					authAgent.Logger.PrintAndLog("ldap-auth-debug", "user mapping for realm "+realmID+": "+message, originalError)
+				}
+			}
+			directoryUser, err := dynamicproxy.FindLDAPDirectoryUser(&realm.Provider, directoryUsername, debugLDAPUserLookup)
+			if err != nil {
+				utils.SendErrorResponse(w, "Unable to find an eligible account in the selected directory")
+				return
+			}
+			link := &auth.UserRealmLink{
+				RealmID:             realmID,
+				DirectoryUsername:   directoryUser.Username,
+				DirectoryObjectGUID: directoryUser.ObjectGUID,
+			}
+			if err := authAgent.SetUserRealmLink(username, link); err != nil {
+				utils.SendErrorResponse(w, err.Error())
+				return
+			}
+		}
 	}
 
 	// Email
@@ -325,4 +362,3 @@ func handleRoleDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	utils.SendOK(w)
 }
-

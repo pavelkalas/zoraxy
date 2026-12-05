@@ -9,6 +9,7 @@ package dynamicproxy
 */
 import (
 	_ "embed"
+	"encoding/json"
 	"net"
 	"net/http"
 	"strings"
@@ -70,16 +71,16 @@ func (p TlsCipherProfile) IsValid() bool {
 /* Router Object Options */
 type RouterOption struct {
 	/* Basic Settings */
-	HostUUID           string //The UUID of Zoraxy, use for heading mod
-	HostVersion        string //The version of Zoraxy, use for heading mod
-	Port               int    //Incoming port
-	UseTls             bool   //Use TLS to serve incoming requsts
-	MinTLSVersion      uint16 //Minimum TLS version
+	HostUUID           string           //The UUID of Zoraxy, use for heading mod
+	HostVersion        string           //The version of Zoraxy, use for heading mod
+	Port               int              //Incoming port
+	UseTls             bool             //Use TLS to serve incoming requsts
+	MinTLSVersion      uint16           //Minimum TLS version
 	TlsCipherProfile   TlsCipherProfile //TLS cipher profile (see TlsCipherProfile enum and tlscipherprofile.go)
-	NoCache            bool   //Force set Cache-Control: no-store
-	ListenOnPort80     bool   //Enable port 80 http listener
-	ForceHttpsRedirect bool   //Force redirection of http to https endpoint
-	UseProxyProtocol   bool   //Enable PROXY protocol v1/v2 support for TLS listener
+	NoCache            bool             //Force set Cache-Control: no-store
+	ListenOnPort80     bool             //Enable port 80 http listener
+	ForceHttpsRedirect bool             //Force redirection of http to https endpoint
+	UseProxyProtocol   bool             //Enable PROXY protocol v1/v2 support for TLS listener
 
 	/* Routing Service Managers */
 	TlsManager         *tlscert.Manager          //TLS manager for serving SAN certificates
@@ -103,13 +104,15 @@ type RouterOption struct {
 	H2MaxUploadBufferPerStream     int32  //HTTP/2 max upload buffer per stream in bytes (0 = Go default)
 
 	/* HTTP/3 (QUIC) */
-	EnableH3              bool   //Enable HTTP/3 (QUIC) listener alongside HTTP/1.1+2 (requires TLS; DB-persisted, runtime-toggleable)
+	EnableH3               bool   //Enable HTTP/3 (QUIC) listener alongside HTTP/1.1+2 (requires TLS; DB-persisted, runtime-toggleable)
 	H3MaxConcurrentStreams uint32 //HTTP/3 max concurrent streams per connection (0 = quic-go default)
 
 	/* Authentication Providers */
 	ForwardAuthRouter   *forward.AuthRouter
 	OAuth2Router        *oauth2.OAuth2Router //OAuth2Router router for OAuth2Router authentication
 	ZorxAuthAgentRouter *zorxauth.AuthRouter //ZorxAuthAgent for handling zorxauth SSO authentication
+	LDAPRealmResolver   func(string) (*AuthenticationProvider, error)
+	DDoSRequestHandler  func(*ProxyEndpoint) bool
 
 	/* Utilities */
 	DevelopmentMode bool           //Enable development mode, provide more debug information in headers
@@ -130,8 +133,8 @@ type Router struct {
 	routingRules []*RoutingRule            //Special routing rules, handle high priority routing like ACME request handling
 	restarting   bool                      //If the router is restarting
 
-	h3Server *http3.Server   //HTTP/3 (QUIC) server, nil when disabled
-	h3Conn   net.PacketConn  //UDP connection serving the HTTP/3 listener; closed on shutdown
+	h3Server *http3.Server  //HTTP/3 (QUIC) server, nil when disabled
+	h3Conn   net.PacketConn //UDP connection serving the HTTP/3 listener; closed on shutdown
 
 	tlsListener      net.Listener //TLS listener, handle SNI routing
 	tlsBehaviorMutex sync.RWMutex //Mutex for tlsBehavior map
@@ -228,6 +231,7 @@ const (
 	AuthMethodForward                    //Forward
 	AuthMethodOauth2                     //Oauth2
 	AuthMethodZorxAuth                   //ZorxAuth SSO
+	AuthMethodLDAP                       //Active Directory / LDAP
 )
 
 type AuthenticationProvider struct {
@@ -236,6 +240,19 @@ type AuthenticationProvider struct {
 	BasicAuthCredentials    []*BasicAuthCredentials   //Basic auth credentials
 	BasicAuthExceptionRules []*BasicAuthExceptionRule //Path to exclude in a basic auth enabled proxy target
 	BasicAuthGroupIDs       []string                  //Group IDs that are allowed to access this endpoint
+
+	/* LDAP Settings */
+	LDAPServerURL         string //LDAP server URL, using ldaps:// or ldap://
+	LDAPStartTLS          bool   //Upgrade ldap:// connections to TLS before binding
+	LDAPAllowInsecure     bool   //Allow plaintext LDAP connections without StartTLS
+	LDAPDebug             bool   //Log LDAP authentication details without logging credentials
+	LDAPBaseDN            string //Base DN used for user searches
+	LDAPBindDN            string //Optional service account DN used to search the directory
+	LDAPBindPassword      string //Service account password
+	LDAPUserFilter        string //LDAP filter containing one %s placeholder for the escaped username
+	LDAPAllowedGroup      string //Required AD group (CN or DN); empty leaves legacy inline LDAP unrestricted
+	LDAPRealmID           string //Global LDAP realm selected for this proxy endpoint
+	LDAPProxyAllowedGroup string //Additional AD group required by this proxy endpoint
 
 	/* Forward Auth Settings */
 	ForwardAuthURL                    string   // Full URL of the Forward Auth endpoint. Example: https://auth.example.com/api/authz/forward-auth
@@ -265,16 +282,26 @@ const (
 
 // A proxy endpoint record, a general interface for handling inbound routing
 type ProxyEndpoint struct {
-	ProxyType            ProxyType               //The type of this proxy, see const def
-	RootOrMatchingDomain string                  //Matching domain for host, also act as key
-	MatchingDomainAlias  []string                //A list of domains that alias to this rule
-	ActiveOrigins        []*loadbalance.Upstream //Activated Upstream or origin servers IP or domain to proxy to
-	InactiveOrigins      []*loadbalance.Upstream //Disabled Upstream or origin servers IP or domain to proxy to
-	UseStickySession     bool                    //Use stick session for load balancing
-	UseActiveLoadBalance bool                    //Use active loadbalancing, default passive
-	Disabled             bool                    //If the rule is disabled
-	UnderAttack          bool                    //If the rule is in "under attack" mode (serve an interstitial instead of proxying)
-	ListeningPorts       []string                //Alternative listening ports in format "ip:port" or ":port" (e.g., ":8080", "192.168.1.1:8080")
+	ProxyType                ProxyType               //The type of this proxy, see const def
+	RootOrMatchingDomain     string                  //Matching domain for host, also act as key
+	MatchingDomainAlias      []string                //A list of domains that alias to this rule
+	ActiveOrigins            []*loadbalance.Upstream //Activated Upstream or origin servers IP or domain to proxy to
+	InactiveOrigins          []*loadbalance.Upstream //Disabled Upstream or origin servers IP or domain to proxy to
+	UseStickySession         bool                    //Use stick session for load balancing
+	UseActiveLoadBalance     bool                    //Use active loadbalancing, default passive
+	Disabled                 bool                    //If the rule is disabled
+	UnderAttack              bool                    //If the rule is in "under attack" mode (serve an interstitial instead of proxying)
+	underAttackMu            sync.RWMutex            `json:"-"`
+	ddosSettingsMu           sync.RWMutex            `json:"-"`
+	DDoSProtectionEnabled    bool                    //Enable automatic request-threshold protection
+	DDoSSettingsConfigured   bool                    //Distinguish older configs from explicit manual-unblock settings
+	DDoSMaxRequests          int                     //Maximum requests in the configured detection window
+	DDoSWindowSeconds        int                     //Detection window size in seconds
+	DDoSBlockDurationSeconds int                     //Automatic unblock delay; 0 means manual unblock
+	DDoSBlockedUntil         int64                   //Unix timestamp when automatic protection should expire
+	DDoSNotifyNtfy           bool                    //Send an ntfy.sh notification when protection activates
+	DDoSNtfyTopic            string                  //Public ntfy.sh topic for protection notifications
+	ListeningPorts           []string                //Alternative listening ports in format "ip:port" or ":port" (e.g., ":8080", "192.168.1.1:8080")
 
 	//Inbound TLS/SSL Related
 	BypassGlobalTLS      bool                             //Bypass global TLS setting options if TLS Listener enabled (parent.tlsListener != nil)
@@ -334,6 +361,72 @@ type ProxyEndpoint struct {
 	parent   *Router            `json:"-"` //Parent router, excluded from JSON
 	detector *exploits.Detector `json:"-"` //Exploit detector instance, excluded from JSON
 	Tags     []string           // Tags for the proxy endpoint
+}
+
+type DDoSProtectionSettings struct {
+	Enabled              bool
+	Configured           bool
+	MaxRequests          int
+	WindowSeconds        int
+	BlockDurationSeconds int
+	BlockedUntil         int64
+	NotifyNtfy           bool
+	NtfyTopic            string
+}
+
+func (ep *ProxyEndpoint) IsUnderAttack() bool {
+	if ep == nil {
+		return false
+	}
+	ep.underAttackMu.RLock()
+	defer ep.underAttackMu.RUnlock()
+	return ep.UnderAttack
+}
+
+func (ep *ProxyEndpoint) SetUnderAttack(enabled bool) {
+	if ep == nil {
+		return
+	}
+	ep.underAttackMu.Lock()
+	ep.UnderAttack = enabled
+	ep.underAttackMu.Unlock()
+}
+
+func (ep *ProxyEndpoint) GetDDoSProtectionSettings() DDoSProtectionSettings {
+	ep.ddosSettingsMu.RLock()
+	defer ep.ddosSettingsMu.RUnlock()
+	return DDoSProtectionSettings{
+		Enabled:              ep.DDoSProtectionEnabled,
+		Configured:           ep.DDoSSettingsConfigured,
+		MaxRequests:          ep.DDoSMaxRequests,
+		WindowSeconds:        ep.DDoSWindowSeconds,
+		BlockDurationSeconds: ep.DDoSBlockDurationSeconds,
+		BlockedUntil:         ep.DDoSBlockedUntil,
+		NotifyNtfy:           ep.DDoSNotifyNtfy,
+		NtfyTopic:            ep.DDoSNtfyTopic,
+	}
+}
+
+func (ep *ProxyEndpoint) SetDDoSProtectionSettings(settings DDoSProtectionSettings) {
+	ep.ddosSettingsMu.Lock()
+	ep.DDoSProtectionEnabled = settings.Enabled
+	ep.DDoSSettingsConfigured = settings.Configured
+	ep.DDoSMaxRequests = settings.MaxRequests
+	ep.DDoSWindowSeconds = settings.WindowSeconds
+	ep.DDoSBlockDurationSeconds = settings.BlockDurationSeconds
+	ep.DDoSBlockedUntil = settings.BlockedUntil
+	ep.DDoSNotifyNtfy = settings.NotifyNtfy
+	ep.DDoSNtfyTopic = settings.NtfyTopic
+	ep.ddosSettingsMu.Unlock()
+}
+
+func (ep *ProxyEndpoint) MarshalJSON() ([]byte, error) {
+	ep.underAttackMu.RLock()
+	defer ep.underAttackMu.RUnlock()
+	ep.ddosSettingsMu.RLock()
+	defer ep.ddosSettingsMu.RUnlock()
+	type endpointJSON ProxyEndpoint
+	return json.Marshal((*endpointJSON)(ep))
 }
 
 /*

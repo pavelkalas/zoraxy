@@ -201,6 +201,9 @@
                     <a class="item" tag="users">
                         <i class="simplistic users icon"></i> Users
                     </a>
+                    <a class="item" tag="realms">
+                        <i class="simplistic key icon"></i> Realms
+                    </a>
                     <!-- Installed Plugins -->
                     <cx id="pluginMenu">
                         <a class="item" style="pointer-events: none; user-select: none; opacity: 0.6;">
@@ -266,6 +269,8 @@
 
                 <!-- Users & Roles -->
                 <div id="users" class="functiontab" target="users.html"></div>
+                <!-- Authentication realms -->
+                <div id="realms" class="functiontab" target="authrealms.html"></div>
 
                 <!-- Up Time Monitor -->
                 <div id="utm" class="functiontab" target="uptime.html"></div>
@@ -457,7 +462,7 @@
                 });
 
                 //Initialize all table that is sortable
-                $('table').tablesort();
+                $('table').not('.no-auto-sort').tablesort();
 
                 // Menu is fully initialized; future tab switches will be recorded in recent history
                 _menuInitDone = true;

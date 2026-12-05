@@ -132,6 +132,10 @@ func startupSequence() {
 		//Not logged in. Redirecting to login page
 		http.Redirect(w, r, "/login.html", http.StatusTemporaryRedirect)
 	})
+	authRealms, err = newAuthenticationRealmStore(sysdb)
+	if err != nil {
+		log.Fatal(err)
+	}
 
 	// Create an API key manager for plugin authentication
 	pluginApiKeyManager = auth.NewAPIKeyManager()

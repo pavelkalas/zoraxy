@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/net/publicsuffix"
 	"imuslab.com/zoraxy/mod/auth"
 	"imuslab.com/zoraxy/mod/dynamicproxy"
 	"imuslab.com/zoraxy/mod/dynamicproxy/loadbalance"
@@ -227,6 +228,8 @@ func ReverseProxyInit() {
 		ForwardAuthRouter:   forwardAuthRouter,
 		OAuth2Router:        oauth2Router,
 		ZorxAuthAgentRouter: zorxAuthRouter,
+		LDAPRealmResolver:   resolveLDAPRealmSettings,
+		DDoSRequestHandler:  ddosProtectionManager.RecordRequest,
 		LoadBalancer:        loadBalancer,
 		PluginManager:       pluginManager,
 		/* Timeouts */
@@ -575,8 +578,12 @@ func ReverseProxyHandleAddEndpoint(w http.ResponseWriter, r *http.Request) {
 			DefaultSiteOption: 0,
 			DefaultSiteValue:  "",
 			// Rate Limit
-			RequireRateLimit: requireRateLimit,
-			RateLimit:        int64(proxyRateLimit),
+			RequireRateLimit:         requireRateLimit,
+			RateLimit:                int64(proxyRateLimit),
+			DDoSSettingsConfigured:   true,
+			DDoSMaxRequests:          defaultDDoSMaxRequests,
+			DDoSWindowSeconds:        defaultDDoSWindowSeconds,
+			DDoSBlockDurationSeconds: defaultDDoSBlockDurationSeconds,
 			// CAPTCHA Gating
 			RequireCaptcha: requireCaptcha,
 			CaptchaConfig:  captchaConfig,
@@ -746,6 +753,8 @@ func ReverseProxyHandleEditEndpoint(w http.ResponseWriter, r *http.Request) {
 		utils.SendErrorResponse(w, "Invalid auth provider type")
 		return
 	}
+	ldapRealmID := strings.TrimSpace(r.FormValue("ldapRealmID"))
+	ldapProxyAllowedGroup := strings.TrimSpace(r.FormValue("ldapProxyAllowedGroup"))
 
 	// Rate Limiting?
 	requireRateLimit, _ := utils.PostBool(r, "rate")
@@ -832,6 +841,10 @@ func ReverseProxyHandleEditEndpoint(w http.ResponseWriter, r *http.Request) {
 			BasicAuthExceptionRules: []*dynamicproxy.BasicAuthExceptionRule{},
 		}
 	}
+	if authProviderType != 5 {
+		newProxyEndpoint.AuthenticationProvider.LDAPRealmID = ""
+		newProxyEndpoint.AuthenticationProvider.LDAPProxyAllowedGroup = ""
+	}
 	switch authProviderType {
 	case 1:
 		newProxyEndpoint.AuthenticationProvider.AuthMethod = dynamicproxy.AuthMethodBasic
@@ -841,6 +854,27 @@ func ReverseProxyHandleEditEndpoint(w http.ResponseWriter, r *http.Request) {
 		newProxyEndpoint.AuthenticationProvider.AuthMethod = dynamicproxy.AuthMethodOauth2
 	case 4:
 		newProxyEndpoint.AuthenticationProvider.AuthMethod = dynamicproxy.AuthMethodZorxAuth
+	case 5:
+		newProxyEndpoint.AuthenticationProvider.AuthMethod = dynamicproxy.AuthMethodLDAP
+		newProxyEndpoint.AuthenticationProvider.LDAPRealmID = ldapRealmID
+		newProxyEndpoint.AuthenticationProvider.LDAPProxyAllowedGroup = ldapProxyAllowedGroup
+		if ldapRealmID == "" {
+			utils.SendErrorResponse(w, "Select an AD realm for LDAP authentication")
+			return
+		}
+		if _, err := resolveLDAPRealmSettings(ldapRealmID); err != nil {
+			utils.SendErrorResponse(w, "Selected directory realm does not exist")
+			return
+		}
+		newProxyEndpoint.AuthenticationProvider.LDAPServerURL = ""
+		newProxyEndpoint.AuthenticationProvider.LDAPStartTLS = false
+		newProxyEndpoint.AuthenticationProvider.LDAPAllowInsecure = false
+		newProxyEndpoint.AuthenticationProvider.LDAPDebug = false
+		newProxyEndpoint.AuthenticationProvider.LDAPBaseDN = ""
+		newProxyEndpoint.AuthenticationProvider.LDAPBindDN = ""
+		newProxyEndpoint.AuthenticationProvider.LDAPAllowedGroup = ""
+		newProxyEndpoint.AuthenticationProvider.LDAPUserFilter = ""
+		newProxyEndpoint.AuthenticationProvider.LDAPBindPassword = ""
 	default:
 		newProxyEndpoint.AuthenticationProvider.AuthMethod = dynamicproxy.AuthMethodNone
 	}
@@ -1108,6 +1142,7 @@ func ReverseProxyHandleSetHostname(w http.ResponseWriter, r *http.Request) {
 		utils.SendErrorResponse(w, err.Error())
 		return
 	}
+	ddosProtectionManager.RemoveDomain(originalRootnameOrMatchingDomain)
 
 	//Remove the config from file
 	err = RemoveReverseProxyConfig(originalRootnameOrMatchingDomain)
@@ -1117,7 +1152,11 @@ func ReverseProxyHandleSetHostname(w http.ResponseWriter, r *http.Request) {
 	}
 
 	//Add the new endpoint to runtime
-	dynamicProxyRouter.AddProxyRouteToRuntime(readyRoutingRule)
+	if err := dynamicProxyRouter.AddProxyRouteToRuntime(readyRoutingRule); err != nil {
+		utils.SendErrorResponse(w, err.Error())
+		return
+	}
+	ddosProtectionManager.ResumeAutoUnblock(newEndpoint)
 
 	//Save it to file
 	SaveReverseProxyConfig(newEndpoint)
@@ -1145,6 +1184,7 @@ func DeleteProxyEndpoint(w http.ResponseWriter, r *http.Request) {
 		utils.SendErrorResponse(w, err.Error())
 		return
 	}
+	ddosProtectionManager.RemoveDomain(ep)
 
 	//Remove the config from file
 	err = RemoveReverseProxyConfig(ep)
@@ -1264,6 +1304,153 @@ func UpdateProxyBasicAuthCredentials(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid usage", http.StatusMethodNotAllowed)
 	}
 
+}
+
+type proxyLDAPSettingsResponse struct {
+	LDAPServerURL     string `json:"ldapServerURL"`
+	LDAPStartTLS      bool   `json:"ldapStartTLS"`
+	LDAPAllowInsecure bool   `json:"ldapAllowInsecure"`
+	LDAPDebug         bool   `json:"ldapDebug"`
+	LDAPBaseDN        string `json:"ldapBaseDN"`
+	LDAPBindDN        string `json:"ldapBindDN"`
+	LDAPAllowedGroup  string `json:"ldapAllowedGroup"`
+	LDAPUserFilter    string `json:"ldapUserFilter"`
+	HasBindPassword   bool   `json:"hasBindPassword"`
+}
+
+func resolveLDAPBindPasswordForUpdate(bindDN, submittedPassword, savedPassword string) (string, bool) {
+	if strings.TrimSpace(bindDN) == "" {
+		return "", true
+	}
+	if submittedPassword != "" {
+		return submittedPassword, true
+	}
+	if savedPassword != "" {
+		return savedPassword, true
+	}
+	return "", false
+}
+
+func HandleProxyLDAPSettings(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		ep, err := utils.GetPara(r, "ep")
+		if err != nil {
+			utils.SendErrorResponse(w, "Invalid endpoint given")
+			return
+		}
+		targetProxy, err := dynamicProxyRouter.LoadProxy(ep)
+		if err != nil {
+			utils.SendErrorResponse(w, err.Error())
+			return
+		}
+		username, _ := authAgent.GetUsernameFromRequest(r)
+		if !authAgent.UserCanAccessDomain(username, targetProxy.RootOrMatchingDomain) {
+			utils.SendErrorResponse(w, "You do not have permission to access this proxy endpoint")
+			return
+		}
+		settings := targetProxy.AuthenticationProvider
+		if settings == nil {
+			settings = dynamicproxy.GetDefaultAuthenticationProvider()
+		}
+		result := proxyLDAPSettingsResponse{
+			LDAPServerURL:     settings.LDAPServerURL,
+			LDAPStartTLS:      settings.LDAPStartTLS,
+			LDAPAllowInsecure: settings.LDAPAllowInsecure,
+			LDAPDebug:         settings.LDAPDebug,
+			LDAPBaseDN:        settings.LDAPBaseDN,
+			LDAPBindDN:        settings.LDAPBindDN,
+			LDAPAllowedGroup:  settings.LDAPAllowedGroup,
+			LDAPUserFilter:    settings.LDAPUserFilter,
+			HasBindPassword:   settings.LDAPBindPassword != "",
+		}
+		if result.LDAPUserFilter == "" {
+			result.LDAPUserFilter = "(&(objectCategory=person)(objectClass=user)(sAMAccountName=%s))"
+		}
+		js, err := json.Marshal(result)
+		if err != nil {
+			utils.SendErrorResponse(w, "Unable to marshal LDAP settings")
+			return
+		}
+		utils.SendJSONResponse(w, string(js))
+	case http.MethodPost:
+		ep, err := utils.PostPara(r, "ep")
+		if err != nil {
+			utils.SendErrorResponse(w, "Invalid endpoint given")
+			return
+		}
+		targetProxy, err := dynamicProxyRouter.LoadProxy(ep)
+		if err != nil {
+			utils.SendErrorResponse(w, err.Error())
+			return
+		}
+		username, _ := authAgent.GetUsernameFromRequest(r)
+		if !authAgent.UserCanAccessDomain(username, targetProxy.RootOrMatchingDomain) {
+			utils.SendErrorResponse(w, "You do not have permission to access this proxy endpoint")
+			return
+		}
+
+		serverURL, _ := utils.PostPara(r, "ldapServerURL")
+		baseDN, _ := utils.PostPara(r, "ldapBaseDN")
+		bindDN, _ := utils.PostPara(r, "ldapBindDN")
+		allowedGroup, _ := utils.PostPara(r, "ldapAllowedGroup")
+		bindPassword, _ := utils.PostPara(r, "ldapBindPassword")
+		userFilter, _ := utils.PostPara(r, "ldapUserFilter")
+		startTLS, _ := utils.PostBool(r, "ldapStartTLS")
+		allowInsecure, _ := utils.PostBool(r, "ldapAllowInsecure")
+		ldapDebug, _ := utils.PostBool(r, "ldapDebug")
+		originalProvider := targetProxy.AuthenticationProvider
+		settings := dynamicproxy.GetDefaultAuthenticationProvider()
+		if originalProvider != nil {
+			providerCopy := *originalProvider
+			settings = &providerCopy
+		}
+
+		serverURL = strings.TrimSpace(serverURL)
+		baseDN = strings.TrimSpace(baseDN)
+		bindDN = strings.TrimSpace(bindDN)
+		var hasBindPassword bool
+		bindPassword, hasBindPassword = resolveLDAPBindPasswordForUpdate(bindDN, bindPassword, settings.LDAPBindPassword)
+		if !hasBindPassword {
+			utils.SendErrorResponse(w, "Enter a service account password when no saved password is available")
+			return
+		}
+		settings.LDAPServerURL = serverURL
+		settings.LDAPStartTLS = startTLS
+		settings.LDAPAllowInsecure = allowInsecure
+		settings.LDAPDebug = ldapDebug
+		settings.LDAPBaseDN = baseDN
+		settings.LDAPBindDN = bindDN
+		settings.LDAPAllowedGroup = strings.TrimSpace(allowedGroup)
+		settings.LDAPBindPassword = bindPassword
+		settings.LDAPUserFilter = strings.TrimSpace(userFilter)
+
+		settingsAreEmpty := settings.LDAPServerURL == "" &&
+			!settings.LDAPStartTLS &&
+			!settings.LDAPAllowInsecure &&
+			!settings.LDAPDebug &&
+			settings.LDAPBaseDN == "" &&
+			settings.LDAPBindDN == "" &&
+			settings.LDAPAllowedGroup == "" &&
+			settings.LDAPBindPassword == "" &&
+			settings.LDAPUserFilter == ""
+		if !settingsAreEmpty {
+			if err := dynamicproxy.ValidateLDAPSettings(settings); err != nil {
+				utils.SendErrorResponse(w, err.Error())
+				return
+			}
+		}
+		targetProxy.AuthenticationProvider = settings
+		if err := SaveReverseProxyConfig(targetProxy); err != nil {
+			targetProxy.AuthenticationProvider = originalProvider
+			utils.SendErrorResponse(w, "Unable to save LDAP settings")
+			return
+		}
+		targetProxy.UpdateToRuntime()
+		utils.SendOK(w)
+	default:
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+	}
 }
 
 // List, Update or Remove the exception paths for basic auth.
@@ -1727,7 +1914,23 @@ func RemoveProxyZorxAuthExceptionRule(w http.ResponseWriter, r *http.Request) {
 
 // Report the current status of the reverse proxy server
 func ReverseProxyStatus(w http.ResponseWriter, r *http.Request) {
-	js, err := json.Marshal(dynamicProxyRouter)
+	var rootEndpoint *dynamicproxy.ProxyEndpoint
+	if dynamicProxyRouter.Root != nil {
+		rootEndpoint = dynamicproxy.CopyEndpoint(dynamicProxyRouter.Root)
+		redactProxyLDAPSecret(rootEndpoint)
+	}
+	status := struct {
+		Option         *dynamicproxy.RouterOption
+		ProxyEndpoints map[string]interface{}
+		Running        bool
+		Root           *dynamicproxy.ProxyEndpoint
+	}{
+		Option:         dynamicProxyRouter.Option,
+		ProxyEndpoints: map[string]interface{}{},
+		Running:        dynamicProxyRouter.Running,
+		Root:           rootEndpoint,
+	}
+	js, err := json.Marshal(status)
 	if err != nil {
 		SystemWideLogger.PrintAndLog("proxy-config", "Unable to marshal status data", err)
 		utils.SendErrorResponse(w, "Unable to marshal status data")
@@ -1790,10 +1993,13 @@ func ReverseProxyListDetail(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		targetEndpoint := dynamicproxy.CopyEndpoint(endpointRaw.(*dynamicproxy.ProxyEndpoint))
+		redactProxyLDAPSecret(targetEndpoint)
 		js, _ := json.Marshal(targetEndpoint)
 		utils.SendJSONResponse(w, string(js))
 	} else if eptype == "root" {
-		js, _ := json.Marshal(dynamicProxyRouter.Root)
+		rootEndpoint := dynamicproxy.CopyEndpoint(dynamicProxyRouter.Root)
+		redactProxyLDAPSecret(rootEndpoint)
+		js, _ := json.Marshal(rootEndpoint)
 		utils.SendJSONResponse(w, string(js))
 	} else {
 		utils.SendErrorResponse(w, "Invalid type given")
@@ -1846,6 +2052,7 @@ func ReverseProxyList(w http.ResponseWriter, r *http.Request) {
 				})
 			}
 			thisEndpoint.AuthenticationProvider.BasicAuthCredentials = cleanedCredentials
+			redactProxyLDAPSecret(thisEndpoint)
 			results = append(results, thisEndpoint)
 			return true
 		})
@@ -1854,13 +2061,50 @@ func ReverseProxyList(w http.ResponseWriter, r *http.Request) {
 			return results[i].RootOrMatchingDomain < results[j].RootOrMatchingDomain
 		})
 
-		js, _ := json.Marshal(results)
+		response := make([]proxyEndpointListItem, 0, len(results))
+		for _, endpoint := range results {
+			response = append(response, proxyEndpointListItem{
+				ProxyEndpoint: endpoint,
+				DomainGroup:   proxyDomainGroup(endpoint.RootOrMatchingDomain),
+			})
+		}
+		js, _ := json.Marshal(response)
 		utils.SendJSONResponse(w, string(js))
 	} else if eptype == "root" {
-		js, _ := json.Marshal(dynamicProxyRouter.Root)
+		rootEndpoint := dynamicproxy.CopyEndpoint(dynamicProxyRouter.Root)
+		redactProxyLDAPSecret(rootEndpoint)
+		js, _ := json.Marshal(rootEndpoint)
 		utils.SendJSONResponse(w, string(js))
 	} else {
 		utils.SendErrorResponse(w, "Invalid type given")
+	}
+}
+
+type proxyEndpointListItem struct {
+	*dynamicproxy.ProxyEndpoint
+	DomainGroup string `json:"domainGroup"`
+}
+
+func proxyDomainGroup(host string) string {
+	host = strings.TrimSpace(strings.TrimSuffix(host, "."))
+	host = strings.TrimPrefix(host, "*.")
+	if parsedHost, _, err := net.SplitHostPort(host); err == nil {
+		host = parsedHost
+	}
+	host = strings.Trim(host, "[]")
+	if ip := net.ParseIP(host); ip != nil {
+		return strings.ToLower(host)
+	}
+	host = strings.ToLower(host)
+	if registrableDomain, err := publicsuffix.EffectiveTLDPlusOne(host); err == nil {
+		return registrableDomain
+	}
+	return host
+}
+
+func redactProxyLDAPSecret(endpoint *dynamicproxy.ProxyEndpoint) {
+	if endpoint != nil && endpoint.AuthenticationProvider != nil {
+		endpoint.AuthenticationProvider.LDAPBindPassword = ""
 	}
 }
 

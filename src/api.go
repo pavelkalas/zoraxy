@@ -44,6 +44,7 @@ func RegisterHTTPProxyAPIs(authRouter *auth.RouterDef) {
 	authRouter.HandleFunc("/api/proxy/setHostname", ReverseProxyHandleSetHostname)
 	authRouter.HandleFunc("/api/proxy/del", DeleteProxyEndpoint)
 	authRouter.HandleFunc("/api/proxy/updateCredentials", UpdateProxyBasicAuthCredentials)
+	authRouter.HandleFunc("/api/proxy/auth/ldap", HandleProxyLDAPSettings)
 	authRouter.HandleFunc("/api/proxy/listeningPorts/get", HandleGetListeningPorts)
 	authRouter.HandleFunc("/api/proxy/listeningPorts/set", HandleSetListeningPorts)
 	authRouter.HandleFunc("/api/proxy/listeningPorts/list", HandleListSecondaryListeners)
@@ -57,6 +58,7 @@ func RegisterHTTPProxyAPIs(authRouter *auth.RouterDef) {
 	authRouter.HandleFunc("/api/proxy/quic", HandleQuicToggle)
 	authRouter.HandleFunc("/api/proxy/timeouts", HandleGlobalProxyTimeoutSettings)
 	authRouter.HandleFunc("/api/proxy/underAttack", HandleUnderAttack)
+	authRouter.HandleFunc("/api/proxy/ddosSettings", HandleProxyDDoSSettings)
 	/* Reverse proxy upstream (load balance) */
 	authRouter.HandleFunc("/api/proxy/upstream/list", ReverseProxyUpstreamList)
 	authRouter.HandleFunc("/api/proxy/upstream/add", ReverseProxyUpstreamAdd)
@@ -320,7 +322,8 @@ func RegisterPluginAPIs(authRouter *auth.RouterDef) {
 
 // Register the APIs for Auth functions, due to scoping issue some functions are defined here
 func RegisterAuthAPIs(requireAuth bool, targetMux *http.ServeMux) {
-	targetMux.HandleFunc("/api/auth/login", authAgent.HandleLogin)
+	targetMux.HandleFunc("/api/auth/login", HandleAuthenticationRealmLogin)
+	targetMux.HandleFunc("/api/auth/realms", HandleAuthenticationRealmOptions)
 	targetMux.HandleFunc("/api/auth/logout", authAgent.HandleLogout)
 	targetMux.HandleFunc("/api/auth/checkLogin", func(w http.ResponseWriter, r *http.Request) {
 		if requireAuth {
@@ -361,6 +364,13 @@ func RegisterAuthAPIs(requireAuth bool, targetMux *http.ServeMux) {
 		username, err := authAgent.GetUserName(w, r)
 		if err != nil {
 			http.Error(w, "401 - Unauthorized", http.StatusUnauthorized)
+			return
+		}
+		if link, err := authAgent.GetUserRealmLink(username); err != nil {
+			utils.SendErrorResponse(w, "Unable to load account realm")
+			return
+		} else if link != nil {
+			utils.SendErrorResponse(w, "Change this password in the linked directory")
 			return
 		}
 
@@ -475,6 +485,7 @@ func initAPIs(targetMux *http.ServeMux) {
 	RegisterAuthenticationHandlerAPIs(authRouter)
 	RegisterZorxAuthUserManagementAPIs(authRouter)
 	RegisterUserManagementAPIs(authRouter)
+	RegisterAuthenticationRealmAPIs(authRouter)
 	RegisterDomainPermissionAPIs(authRouter)
 	RegisterRedirectionAPIs(authRouter)
 	RegisterAccessRuleAPIs(authRouter)

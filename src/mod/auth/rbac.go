@@ -55,6 +55,7 @@ const (
 	PermissionAppStore    = "appstore"
 	PermissionPlugins     = "plugins"
 	PermissionUsers       = "users"
+	PermissionAuthRealms  = "authrealms"
 )
 
 // AllPermissions je seznam všech známých oprávnění (záložek). Používá se pro
@@ -82,6 +83,7 @@ var AllPermissions = []string{
 	PermissionAppStore,
 	PermissionPlugins,
 	PermissionUsers,
+	PermissionAuthRealms,
 }
 
 // TabPermission popisuje oprávnění na jednu záložku: jestli má uživatel přístup
@@ -109,13 +111,16 @@ type Role struct {
 
 // UserInfo je datová struktura, kterou vracíme do UI pro seznam uživatelů.
 type UserInfo struct {
-	Username           string   `json:"username"`
-	Email              string   `json:"email"`
-	Role               string   `json:"role"`
-	MustChangePassword bool     `json:"mustChangePassword"`
-	Domains            []string                  `json:"domains"`    // konkrétní proxy domény, ke kterým má uživatel přístup
-	DomainsAll         bool                      `json:"domainsAll"` // true = uživatel vidí všechny domény (globální oprávnění)
-	TabPermissions     map[string]TabPermission  `json:"tabPermissions"` // permission matrix po jednotlivých záložkách
+	Username            string                   `json:"username"`
+	Email               string                   `json:"email"`
+	Role                string                   `json:"role"`
+	MustChangePassword  bool                     `json:"mustChangePassword"`
+	Domains             []string                 `json:"domains"`        // konkrétní proxy domény, ke kterým má uživatel přístup
+	DomainsAll          bool                     `json:"domainsAll"`     // true = uživatel vidí všechny domény (globální oprávnění)
+	TabPermissions      map[string]TabPermission `json:"tabPermissions"` // permission matrix po jednotlivých záložkách
+	RealmID             string                   `json:"realmID"`
+	DirectoryUsername   string                   `json:"directoryUsername"`
+	DirectoryObjectGUID string                   `json:"directoryObjectGUID,omitempty"`
 }
 
 func (a *AuthAgent) roleKey(name string) string {
@@ -395,6 +400,9 @@ func (a *AuthAgent) IsAdmin(r *http.Request) bool {
 // MustChangePassword vrátí true, pokud má přihlášený uživatel nastavenou
 // povinnou změnu hesla při příštím přihlášení.
 func (a *AuthAgent) MustChangePassword(r *http.Request) bool {
+	if realmID := a.GetLoginRealm(r); realmID != "" && realmID != "local" {
+		return false
+	}
 	username, err := a.GetUsernameFromRequest(r)
 	if err != nil {
 		return false
@@ -432,6 +440,9 @@ func (a *AuthAgent) PermissionForPath(path string) string {
 	// Správa uživatelů a rolí.
 	if strings.HasPrefix(path, "/api/users/") {
 		return PermissionUsers
+	}
+	if strings.HasPrefix(path, "/api/realms/") {
+		return PermissionAuthRealms
 	}
 
 	// Ingress (globální nastavení) – konkrétní proxy endpointy.
@@ -535,14 +546,24 @@ func (a *AuthAgent) ListUserObjects() []UserInfo {
 	for _, username := range a.ListUsers() {
 		email := ""
 		_ = a.Database.Read("auth", "email/"+username, &email)
+		link, _ := a.GetUserRealmLink(username)
+		realmID, directoryUsername, directoryObjectGUID := "", "", ""
+		if link != nil {
+			realmID = link.RealmID
+			directoryUsername = link.DirectoryUsername
+			directoryObjectGUID = link.DirectoryObjectGUID
+		}
 		results = append(results, UserInfo{
-			Username:           username,
-			Email:              email,
-			Role:               a.GetUserRole(username),
-			MustChangePassword: a.GetUserMustChangePassword(username),
-			Domains:            a.GetUserDomains(username),
-			DomainsAll:         a.GetUserDomainsAll(username),
-			TabPermissions:     a.GetUserFullTabPermissions(username),
+			Username:            username,
+			Email:               email,
+			Role:                a.GetUserRole(username),
+			MustChangePassword:  a.GetUserMustChangePassword(username),
+			Domains:             a.GetUserDomains(username),
+			DomainsAll:          a.GetUserDomainsAll(username),
+			TabPermissions:      a.GetUserFullTabPermissions(username),
+			RealmID:             realmID,
+			DirectoryUsername:   directoryUsername,
+			DirectoryObjectGUID: directoryObjectGUID,
 		})
 	}
 	return results

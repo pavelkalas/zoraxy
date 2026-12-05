@@ -28,13 +28,14 @@
                         <th>Username</th>
                         <th>Email</th>
                         <th>Role</th>
+                        <th>Sign-in realm</th>
                         <th>Domains</th>
                         <th>Password Change</th>
                         <th style="width:5em; text-align:right;">Actions</th>
                     </tr>
                 </thead>
                 <tbody id="usersTableBody">
-                    <tr><td colspan="6"><small>Loading users...</small></td></tr>
+                    <tr><td colspan="7"><small>Loading users...</small></td></tr>
                 </tbody>
             </table>
         </div>
@@ -54,6 +55,19 @@
                     <select id="editRole" class="ui fluid dropdown"></select>
                 </div>
             </div>
+            <div class="two stackable fields">
+                <div class="field">
+                    <label>Sign-in realm</label>
+                    <select id="editRealmID" class="ui fluid dropdown">
+                        <option value="local">Local account</option>
+                    </select>
+                </div>
+                <div class="field" id="directoryUsernameField">
+                    <label>Linked directory username</label>
+                    <input id="editDirectoryUsername" type="text" placeholder="AD username">
+                </div>
+            </div>
+            <small>When linked, the user signs in through that realm. Their Zoraxy role, permissions, and settings remain on this local account. Local-password login is disabled until the account is unlinked.</small>
             <div class="two stackable fields">
                 <div class="field">
                     <label>Password <small style="opacity:0.7;">(leave blank to keep)</small></label>
@@ -211,10 +225,28 @@
         { key: "utils", label: "Utilities" },
         { key: "appstore", label: "App Store" },
         { key: "plugins", label: "Plugin Manager" },
-        { key: "users", label: "User Management" }
+        { key: "users", label: "User Management" },
+        { key: "authrealms", label: "Realms" }
     ];
 
     var roleList = [];
+    var authRealmOptions = [{ id: "local", name: "Local account", type: "local" }];
+
+    function loadAuthRealmOptions(callback) {
+        $.get("/api/auth/realms", function(options) {
+            if (Array.isArray(options)) {
+                authRealmOptions = options;
+            }
+            var select = $("#editRealmID").empty();
+            authRealmOptions.forEach(function(option) {
+                select.append($("<option>").val(option.id).text(option.name));
+            });
+            select.dropdown();
+            if (callback) callback();
+        }).fail(function() {
+            if (callback) callback();
+        });
+    }
 
     function escapeHtml(value) {
         return String(value || "")
@@ -314,15 +346,15 @@
 
     /* ============ USERS ============ */
     function loadUsers() {
-        $("#usersTableBody").html('<tr><td colspan="6"><small>Loading users...</small></td></tr>');
+        $("#usersTableBody").html('<tr><td colspan="7"><small>Loading users...</small></td></tr>');
         $.get("/api/users/list", function(data) {
             if (!data || data.error !== undefined) {
-                $("#usersTableBody").html('<tr><td colspan="6"><i class="ui red warning circle icon"></i> ' + escapeHtml(data ? data.error : 'Failed to load users') + '</td></tr>');
+                $("#usersTableBody").html('<tr><td colspan="7"><i class="ui red warning circle icon"></i> ' + escapeHtml(data ? data.error : 'Failed to load users') + '</td></tr>');
                 return;
             }
             renderUsers(data);
         }).fail(function() {
-            $("#usersTableBody").html('<tr><td colspan="6"><i class="ui red warning circle icon"></i> Failed to load users</td></tr>');
+            $("#usersTableBody").html('<tr><td colspan="7"><i class="ui red warning circle icon"></i> Failed to load users</td></tr>');
         });
     }
 
@@ -330,7 +362,7 @@
         var body = $("#usersTableBody");
         body.html("");
         if (!users || users.length === 0) {
-            body.html('<tr><td colspan="6"><i class="ui green circle check icon"></i> No users found</td></tr>');
+            body.html('<tr><td colspan="7"><i class="ui green circle check icon"></i> No users found</td></tr>');
             return;
         }
         users.forEach(function(u) {
@@ -347,10 +379,12 @@
             var pwDisplay = u.mustChangePassword
                 ? '<span class="ui tiny orange label">must change</span>'
                 : '<span style="opacity:0.5;">—</span>';
-            body.append('<tr class="userRow" data-username="' + escapeHtml(u.username) + '" data-email="' + escapeHtml(u.email) + '" data-role="' + escapeHtml(u.role) + '" data-mustchange="' + (u.mustChangePassword ? '1' : '0') + '" data-domains="' + escapeHtml(domains.join(',')) + '" data-domainsall="' + (u.domainsAll ? '1' : '0') + '" data-tabperms="' + escapeHtml(JSON.stringify(u.tabPermissions || {})) + '">' +
+            var realmDisplay = u.realmID ? escapeHtml(u.realmID) + " / " + escapeHtml(u.directoryUsername) : "Local account";
+            body.append('<tr class="userRow" data-username="' + escapeHtml(u.username) + '" data-email="' + escapeHtml(u.email) + '" data-role="' + escapeHtml(u.role) + '" data-realmid="' + escapeHtml(u.realmID || "local") + '" data-directoryusername="' + escapeHtml(u.directoryUsername || "") + '" data-mustchange="' + (u.mustChangePassword ? '1' : '0') + '" data-domains="' + escapeHtml(domains.join(',')) + '" data-domainsall="' + (u.domainsAll ? '1' : '0') + '" data-tabperms="' + escapeHtml(JSON.stringify(u.tabPermissions || {})) + '">' +
                 '<td>' + escapeHtml(u.username) + '</td>' +
                 '<td>' + emailDisplay + '</td>' +
                 '<td>' + escapeHtml(u.role) + '</td>' +
+                '<td>' + realmDisplay + '</td>' +
                 '<td>' + domainsDisplay + '</td>' +
                 '<td>' + pwDisplay + '</td>' +
                 '<td style="text-align:right; white-space:nowrap;">' +
@@ -368,6 +402,18 @@
         $("#editEmail").val(row.attr("data-email"));
         $("#editPassword").val("");
         $("#editRole").val(row.attr("data-role"));
+        var realmID = row.attr("data-realmid") || "local";
+        var realmOptionExists = false;
+        $("#editRealmID option").each(function() {
+            if ($(this).val() === realmID) realmOptionExists = true;
+        });
+        if (!realmOptionExists) {
+            $("#editRealmID").append($("<option>").val(realmID).text(realmID));
+            $("#editRealmID").dropdown("refresh");
+        }
+        $("#editRealmID").val(realmID);
+        $("#editDirectoryUsername").val(row.attr("data-directoryusername") || "");
+        $("#directoryUsernameField").toggle(($("#editRealmID").val() || "local") !== "local");
         $("#editMustChangePassword").prop("checked", row.attr("data-mustchange") === "1");
         $("#editDomainsAll").prop("checked", row.attr("data-domainsall") === "1");
         renderDomainCheckboxes("editDomainGrid", domains);
@@ -432,6 +478,8 @@
                 email: $("#editEmail").val().trim(),
                 password: $("#editPassword").val(),
                 role: $("#editRole").val(),
+                realmID: $("#editRealmID").val() || "local",
+                directoryUsername: $("#editDirectoryUsername").val().trim(),
                 mustChangePassword: $("#editMustChangePassword").is(":checked"),
                 domains: collectDomains("editDomainGrid"),
                 domainsAll: $("#editDomainsAll").is(":checked"),
@@ -595,6 +643,10 @@
     $(".tabular.menu .item").tab();
     renderPermissions("newPermGrid", []);
     renderPermMatrix("newPermMatrix", {});
+    loadAuthRealmOptions();
+    $("#editRealmID").on("change", function() {
+        $("#directoryUsernameField").toggle(($(this).val() || "local") !== "local");
+    });
     loadProxyHosts();
     loadRoles(function() { loadUsers(); });
 </script>

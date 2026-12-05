@@ -129,8 +129,7 @@ func HandleUnderAttack(w http.ResponseWriter, r *http.Request) {
 			utils.SendErrorResponse(w, "domain not found: "+domain)
 			return
 		}
-		ep.UnderAttack = enable
-		if err := SaveReverseProxyConfig(ep); err != nil {
+		if err := ddosProtectionManager.SetManualUnderAttack(ep, enable); err != nil {
 			utils.SendErrorResponse(w, "failed to save: "+domain)
 			return
 		}

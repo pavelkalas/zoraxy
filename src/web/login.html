@@ -8,151 +8,426 @@
     <link rel="icon" type="image/png" href="./favicon.png" />
     <title>Login | Zoraxy Enterprise</title>
     <link rel="stylesheet" href="script/semantic/semantic.min.css">
-    <link href="script/aos.css" rel="stylesheet">
-    <script src="script/aos.js"></script>
     <script type="application/javascript" src="script/jquery-3.6.0.min.js"></script>
     <script type="application/javascript" src="script/semantic/semantic.min.js"></script>
     <style>
+        * {
+            box-sizing: border-box;
+        }
+
         body {
-            background: rgb(231, 231, 231);
+            margin: 0;
+            min-height: 100vh;
+            background: #f5f7fb;
+            color: #14213d;
+            font-family: "Lato", "Helvetica Neue", Arial, sans-serif;
         }
 
-        /* Time based background */
-        body.morning{
-            background: rgb(171,199,255);
-            background: linear-gradient(48deg, rgba(171,199,255,1) 21%, rgba(193,227,255,1) 79%); 
+        .login-shell {
+            min-height: 100vh;
+            display: grid;
+            grid-template-columns: minmax(420px, 0.88fr) minmax(0, 1.12fr);
         }
 
-        body.afternoon{
-            background: rgb(108,172,255);
-            background: linear-gradient(21deg, rgba(108,172,255,1) 21%, rgba(141,235,255,1) 79%); 
+        .login-panel {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            padding: 48px clamp(28px, 6vw, 92px);
+            background: #fff;
         }
 
-        body.evening{
-            background: rgb(247,143,173);
-            background: linear-gradient(21deg, rgba(247,143,173,1) 21%, rgba(253,235,130,1) 79%); 
+        .login-content {
+            width: min(100%, 430px);
         }
 
-        body.night{
-            background: rgb(18,19,23);
-            background: linear-gradient(48deg, rgba(18,19,23,1) 21%, rgba(50,59,66,1) 79%); 
+        .login-brand {
+            display: inline-flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 52px;
+            color: #17213a;
+            font-size: 1.05rem;
+            font-weight: 700;
+            letter-spacing: -0.02em;
         }
 
-        #errmsg{
-            color: #9f3a38;
-            margin-top: 1em;
-            margin-bottom: 0.4em;
+        .login-brand img {
+            display: block;
+            width: 178px;
+            height: auto;
+            object-fit: contain;
+        }
+
+        .login-brand:hover {
+            color: #17213a;
+        }
+
+        .login-heading {
+            margin-bottom: 28px;
+        }
+
+        .login-eyebrow,
+        .visual-eyebrow {
+            margin: 0 0 10px;
+            color: #5268d8;
+            font-size: 0.75rem;
+            font-weight: 800;
+            letter-spacing: 0.13em;
+            text-transform: uppercase;
+        }
+
+        .login-heading h1 {
+            margin: 0;
+            color: #17213a;
+            font-size: clamp(2rem, 3vw, 2.55rem);
+            font-weight: 700;
+            letter-spacing: -0.045em;
+            line-height: 1.12;
+        }
+
+        .login-heading p:last-child {
+            margin: 12px 0 0;
+            color: #69758b;
+            font-size: 1rem;
+            line-height: 1.6;
+        }
+
+        .login-form.ui.form .field {
+            margin-bottom: 18px;
+        }
+
+        .login-form.ui.form .field > label {
+            margin-bottom: 8px;
+            color: #34415b;
+            font-size: 0.88rem;
+            font-weight: 700;
+        }
+
+        .login-form.ui.form input:not([type="checkbox"]) {
+            min-height: 48px;
+            padding: 12px 14px;
+            border: 1px solid #dce2ed;
+            border-radius: 9px;
+            background: #fff;
+            color: #17213a;
+            font-size: 0.98rem;
+        }
+
+        .login-form.ui.form input:focus {
+            border-color: #687ce8;
+            box-shadow: 0 0 0 3px rgba(104, 124, 232, 0.13);
+        }
+
+        .login-select {
+            display: block;
+            width: 100%;
+            min-height: 48px;
+            padding: 10px 12px;
+            border: 1px solid #dce2ed;
+            border-radius: 9px;
+            background: #fff;
+            color: #17213a;
+            font: inherit;
+        }
+
+        .login-form .ui.checkbox label {
+            color: #58657b;
+            font-size: 0.9rem;
+        }
+
+        .login-form .ui.primary.button {
+            min-height: 48px;
+            margin-top: 8px;
+            border-radius: 9px;
+            background: #5268d8;
+            box-shadow: 0 8px 18px rgba(82, 104, 216, 0.2);
+            font-size: 0.98rem;
+            font-weight: 700;
+        }
+
+        .login-form .ui.primary.button:hover {
+            background: #4359c8;
+        }
+
+        #errmsg {
+            min-height: 1.2em;
+            margin-top: 14px;
+            color: #b42332;
             text-align: left;
         }
 
-        .registerOnly{
-            display:none;
+        .registerOnly {
+            display: none;
         }
 
-        .ui.fluid.button.registerOnly{
-            display:none;
+        .login-form .field.registerOnly,
+        .login-form .ui.button.registerOnly {
+            display: none;
         }
 
-        #loginForm {
-                border-radius: 1em;
-                width: 25em;
-                height: 450px;
-                position: absolute; /*Can also be `fixed`*/
-                left: 0;
-                right: 0;
-                top: 0;
-                bottom: 0;
-                margin: auto;
-                /*Solves a problem in which the content is being cut when the div is smaller than its' wrapper:*/
-                max-width: 100%;
-                max-height: 100%;
-                overflow: auto;
-                background-color: white;
+        .login-attribution {
+            margin-top: 42px;
+            color: #8a94a6;
+            font-size: 0.8rem;
+            line-height: 1.6;
         }
 
-        .wavebase {
-            position:fixed;
-            bottom: 0;
-            left: 0;
-            width: 100%;
-            height:5vh;
-            text-align:center;
-            padding-top: 1em;
-            background-color: white;
+        .login-attribution a {
+            color: #58657b;
+            text-decoration: underline;
+            text-underline-offset: 2px;
         }
 
-        /* 
-            Waves CSS 
-        */
-
-        #wavesWrapper{
-            position: fixed;
-            bottom: 5vh;
-            width: 100%;
-            left: 0;
-        }
-        
-        .waves {
-            position:relative;
-            width: 100%;
-            height:15vh;
-            margin-bottom:-7px; /*Fix for safari gap*/
-            min-height:100px;
-            max-height:150px;
+        .login-visual {
+            position: relative;
+            display: flex;
+            align-items: flex-end;
+            min-height: 100vh;
+            overflow: hidden;
+            padding: clamp(38px, 6vw, 86px);
+            background:
+                radial-gradient(ellipse at 75% 16%, rgba(119, 105, 255, 0.42), transparent 35%),
+                radial-gradient(ellipse at 18% 82%, rgba(38, 196, 209, 0.22), transparent 38%),
+                linear-gradient(145deg, #10182d 0%, #172443 48%, #202c53 100%);
+            color: #fff;
         }
 
-        
-        .parallax > use {
-            animation: move-forever 25s cubic-bezier(.55,.5,.45,.5)     infinite;
+        .login-visual::before {
+            position: absolute;
+            inset: 0;
+            background-image:
+                linear-gradient(rgba(255,255,255,0.035) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255,255,255,0.035) 1px, transparent 1px);
+            background-size: 38px 38px;
+            content: "";
+            mask-image: linear-gradient(to bottom right, transparent, #000 55%, transparent);
+            pointer-events: none;
         }
-        .parallax > use:nth-child(1) {
-            animation-delay: -8s;
-            animation-duration: 28s;
+
+        .mosaic-art {
+            position: absolute;
+            top: 43%;
+            left: 50%;
+            display: grid;
+            width: min(82%, 790px);
+            height: min(66vh, 590px);
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            grid-template-rows: repeat(4, minmax(0, 1fr));
+            gap: 12px;
+            transform: translate(-50%, -50%) rotate(-7deg);
+            opacity: 0.96;
         }
-        .parallax > use:nth-child(2) {
-            animation-delay: -12s;
-            animation-duration: 40s;
+
+        .mosaic-tile {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            min-width: 0;
+            overflow: hidden;
+            padding: clamp(14px, 2vw, 25px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 22px;
+            background: rgba(255, 255, 255, 0.08);
+            box-shadow: 0 18px 42px rgba(0, 0, 0, 0.14);
+            backdrop-filter: blur(12px);
         }
-        .parallax > use:nth-child(3) {
-            animation-delay: -16s;
-            animation-duration: 52s;
+
+        .mosaic-tile::after {
+            position: absolute;
+            right: -32px;
+            bottom: -48px;
+            width: 130px;
+            height: 130px;
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            border-radius: 50%;
+            box-shadow: 0 0 0 18px rgba(255,255,255,0.035), 0 0 0 38px rgba(255,255,255,0.025);
+            content: "";
         }
-        .parallax > use:nth-child(4) {
-            animation-delay: -20s;
-            animation-duration: 80s;
+
+        .mosaic-tile i {
+            color: rgba(255, 255, 255, 0.88);
+            font-size: clamp(1.3rem, 2.5vw, 2rem);
         }
-        @keyframes move-forever {
-            0% {
-                transform: translate3d(-90px,0,0);
+
+        .mosaic-tile strong {
+            display: block;
+            font-size: clamp(0.95rem, 1.5vw, 1.3rem);
+            line-height: 1.2;
+        }
+
+        .mosaic-tile span {
+            color: rgba(255, 255, 255, 0.7);
+            font-size: 0.78rem;
+        }
+
+        .tile-gateway {
+            grid-area: 1 / 1 / 3 / 3;
+            justify-content: flex-end;
+            gap: 12px;
+            background: linear-gradient(145deg, rgba(104, 124, 232, 0.9), rgba(91, 82, 195, 0.78));
+        }
+
+        .tile-gateway i {
+            position: absolute;
+            top: 22px;
+            right: 24px;
+            font-size: clamp(2.4rem, 5vw, 4.5rem);
+            opacity: 0.78;
+        }
+
+        .tile-identity {
+            grid-area: 1 / 3 / 2 / 5;
+            background: linear-gradient(135deg, rgba(53, 166, 188, 0.58), rgba(38, 98, 143, 0.42));
+        }
+
+        .tile-routes {
+            grid-area: 2 / 3 / 4 / 4;
+            background: linear-gradient(145deg, rgba(255, 255, 255, 0.14), rgba(100, 116, 173, 0.2));
+        }
+
+        .tile-traffic {
+            grid-area: 2 / 4 / 4 / 5;
+            background: linear-gradient(145deg, rgba(243, 163, 91, 0.52), rgba(173, 91, 113, 0.3));
+        }
+
+        .tile-security {
+            grid-area: 3 / 1 / 5 / 2;
+            background: linear-gradient(145deg, rgba(56, 179, 147, 0.48), rgba(37, 109, 130, 0.35));
+        }
+
+        .tile-network {
+            grid-area: 3 / 2 / 5 / 4;
+            background: linear-gradient(125deg, rgba(255, 255, 255, 0.16), rgba(114, 132, 199, 0.18));
+        }
+
+        .tile-network .network-dots {
+            position: absolute;
+            top: 26%;
+            left: 12%;
+            width: 75%;
+            height: 48%;
+            background-image: radial-gradient(circle, rgba(255,255,255,.82) 2px, transparent 3px);
+            background-size: 28px 28px;
+            opacity: 0.6;
+        }
+
+        .tile-status {
+            grid-area: 4 / 4 / 5 / 5;
+            background: linear-gradient(145deg, rgba(126, 111, 226, 0.48), rgba(45, 70, 127, 0.4));
+        }
+
+        .visual-caption {
+            position: relative;
+            z-index: 1;
+            max-width: 470px;
+            margin-top: auto;
+        }
+
+        .visual-eyebrow {
+            color: #a9b5ff;
+        }
+
+        .visual-caption h2 {
+            margin: 0;
+            color: #fff;
+            font-size: clamp(1.8rem, 3.2vw, 2.75rem);
+            font-weight: 700;
+            letter-spacing: -0.04em;
+            line-height: 1.1;
+        }
+
+        .visual-caption p:last-child {
+            margin: 14px 0 0;
+            color: rgba(255, 255, 255, 0.72);
+            font-size: 1rem;
+            line-height: 1.65;
+        }
+
+        @media (max-width: 850px) {
+            .login-shell {
+                grid-template-columns: minmax(340px, 0.95fr) minmax(0, 1.05fr);
             }
-            100% { 
-                transform: translate3d(85px,0,0);
+
+            .login-panel {
+                padding: 36px 28px;
+            }
+
+            .mosaic-art {
+                width: 94%;
+                height: 58vh;
+            }
+
+            .login-visual {
+                padding: 36px;
             }
         }
-        /*Shrinking for mobile*/
-        @media (max-width: 768px) {
-            .waves {
-                height:40px;
-                min-height:40px;
+
+        @media (max-width: 680px) {
+            .login-shell {
+                grid-template-columns: 1fr;
+            }
+
+            .login-visual {
+                order: -1;
+                min-height: 270px;
+                padding: 28px;
+            }
+
+            .mosaic-art {
+                top: 45%;
+                left: 63%;
+                width: 78%;
+                height: 230px;
+                gap: 6px;
+            }
+
+            .mosaic-tile {
+                padding: 10px;
+                border-radius: 14px;
+            }
+
+            .mosaic-tile strong,
+            .mosaic-tile span {
+                display: none;
+            }
+
+            .tile-gateway i {
+                top: 12px;
+                right: 14px;
+            }
+
+            .visual-caption {
+                max-width: 52%;
+            }
+
+            .visual-caption h2 {
+                font-size: 1.5rem;
+            }
+
+            .visual-caption p:last-child {
+                display: none;
+            }
+
+            .login-panel {
+                min-height: calc(100vh - 270px);
+                padding: 34px 24px 24px;
+            }
+
+            .login-brand {
+                margin-bottom: 32px;
+            }
+
+            .login-attribution {
+                margin-top: 28px;
             }
         }
     </style>
     </head>
     <body>
         <script>
-            $(document).ready(function() {
-                var currentHour = new Date().getHours();
-                if (currentHour >= 5 && currentHour < 12) {
-                    $("body").addClass("morning");
-                } else if (currentHour >= 12 && currentHour < 17) {
-                    $("body").addClass("afternoon");
-                } else if (currentHour >= 17 && currentHour < 20) {
-                    $("body").addClass("evening");
-                } else {
-                    $("body").addClass("night");
-                }
-            });
-
             // csrf Ajax wrapper
             $.cjax = function(payload){
                 let requireTokenMethod = ["POST", "PUT", "DELETE"];
@@ -166,78 +441,109 @@
                 $.ajax(payload);
             }
         </script>
-        <div id="loginForm" class="ui middle aligned center aligned grid" data-aos="fade-up">
-            <div class="column" style="padding-top: 0 !important;">
-                <form class="ui large form content">
-                    <div class="ui basic segment">
-                        <img class="ui fluid image" src="img/public/logo.svg" style="pointer-events:none;">
-                        <h4 style="margin: 0.2em 0;">Zoraxy Enterprise</h4>
-                        <p class="registerOnly">Account Setup</p>
+        <div class="login-shell">
+            <main class="login-panel">
+                <div class="login-content">
+                    <a class="login-brand" href="/" aria-label="Zoraxy Enterprise">
+                        <img src="img/public/logo.svg" alt="Zoraxy Enterprise">
+                    </a>
+                    <div class="login-heading">
+                        <p class="login-eyebrow">Zoraxy Enterprise</p>
+                        <h1 id="loginHeading">Welcome back</h1>
+                        <p id="loginDescription">Sign in to manage your gateway and services.</p>
+                    </div>
+                    <form class="ui large form login-form" autocomplete="on">
                         <div class="field">
-                            <div class="ui left icon input">
-                                <i class="user icon"></i>
-                                <input id="username" type="text" name="username" placeholder="Username">
-                            </div>
+                            <label for="username">Username</label>
+                            <input id="username" type="text" name="username" autocomplete="username" placeholder="Enter your username">
                         </div>
                         <div class="field">
-                            <div class="ui left icon input">
-                                <i class="lock icon"></i>
-                                <input id="magic" type="password" name="password" placeholder="Password">
-                            </div>
+                            <label for="magic">Password</label>
+                            <input id="magic" type="password" name="password" autocomplete="current-password" placeholder="Enter your password">
+                        </div>
+                        <div class="field loginOnly">
+                            <label for="loginRealm">Sign in realm</label>
+                            <select id="loginRealm" class="login-select" disabled>
+                                <option value="local">Local account</option>
+                            </select>
                         </div>
                         <div class="field registerOnly">
-                            <div class="ui left icon input">
-                                <i class="lock icon"></i>
-                                <input id="repeatMagic" type="password" name="passwordconfirm" placeholder="Confirm Password" >
-                            </div>
+                            <label for="repeatMagic">Confirm password</label>
+                            <input id="repeatMagic" type="password" name="passwordconfirm" autocomplete="new-password" placeholder="Repeat your password">
                         </div>
-                        <div class="field loginOnly" style="text-align: left;">
+                        <div class="field loginOnly">
                             <div class="ui checkbox">
-                            <input id="rmbme" type="checkbox" tabindex="0" class="hidden">
-                            <label>Remember Me</label>
+                                <input id="rmbme" type="checkbox" tabindex="0" class="hidden">
+                                <label for="rmbme">Remember me</label>
                             </div>
                         </div>
-                        <div id="loginbtn" class="ui fluid basic button loginOnly"> <i class="ui blue sign-in icon"></i> Login</div>
-                        <div id="regsiterbtn" class="ui fluid basic button registerOnly"><i class="ui green checkmark icon"></i> Confirm</div>
-                        <div id="errmsg"></div>
+                        <button id="loginbtn" type="button" class="ui fluid primary button loginOnly" disabled>
+                            <i class="sign-in icon"></i> Sign in
+                        </button>
+                        <button id="regsiterbtn" type="button" class="ui fluid primary button registerOnly">
+                            <i class="checkmark icon"></i> Create account
+                        </button>
+                        <div id="errmsg" role="alert" aria-live="polite"></div>
+                    </form>
+                    <footer class="login-attribution">
+                        Powered by <strong>Zoraxy Enterprise</strong> (a fork of
+                        <a href="https://zoraxy.aroz.org" target="_blank" rel="noopener noreferrer">Zoraxy</a>)
+                    </footer>
+                </div>
+            </main>
+            <aside class="login-visual">
+                <div class="mosaic-art" aria-hidden="true">
+                    <div class="mosaic-tile tile-gateway">
+                        <i class="shield alternate icon"></i>
+                        <strong>One secure<br>entry point</strong>
+                        <span>Gateway management</span>
                     </div>
-                </form>
-            </div>
-        </div>
-        <div id="wavesWrapper">
-            <!-- CSS waves-->
-            <svg class="waves" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
-            viewBox="0 24 150 28" preserveAspectRatio="none" shape-rendering="auto">
-                <defs>
-                <path id="gentle-wave" d="M-160 44c30 0 58-18 88-18s 58 18 88 18 58-18 88-18 58 18 88 18 v44h-352z" />
-                </defs>
-                <g class="parallax">
-                <use xlink:href="#gentle-wave" x="48" y="0" fill="rgba(255,255,255,0.7" />
-                <use xlink:href="#gentle-wave" x="48" y="3" fill="rgba(255,255,255,0.5)" />
-                <use xlink:href="#gentle-wave" x="48" y="5" fill="rgba(255,255,255,0.3)" />
-                <use xlink:href="#gentle-wave" x="48" y="7" fill="#fff" />
-                </g>
-            </svg>
-        </div>
-        <div class="wavebase">
-            <p>Proudly powered by <a href="https://zoraxy.aroz.org" target="_blank">Zoraxy Enterprise</a></p>
+                    <div class="mosaic-tile tile-identity">
+                        <i class="users icon"></i>
+                        <strong>Identity</strong>
+                        <span>Local and directory realms</span>
+                    </div>
+                    <div class="mosaic-tile tile-routes">
+                        <i class="sitemap icon"></i>
+                        <strong>Routes</strong>
+                        <span>One place to manage services</span>
+                    </div>
+                    <div class="mosaic-tile tile-traffic">
+                        <i class="chart line icon"></i>
+                        <strong>Traffic</strong>
+                        <span>Live visibility</span>
+                    </div>
+                    <div class="mosaic-tile tile-security">
+                        <i class="lock icon"></i>
+                        <strong>Security</strong>
+                        <span>Access at your edge</span>
+                    </div>
+                    <div class="mosaic-tile tile-network">
+                        <div class="network-dots"></div>
+                        <i class="globe icon"></i>
+                        <strong>Connected by design</strong>
+                        <span>Proxies, domains and upstreams</span>
+                    </div>
+                    <div class="mosaic-tile tile-status">
+                        <i class="heartbeat icon"></i>
+                        <strong>Ready</strong>
+                        <span>Services online</span>
+                    </div>
+                </div>
+                <div class="visual-caption">
+                    <p class="visual-eyebrow">Your network, in one place</p>
+                    <h2>Make every service feel closer.</h2>
+                    <p>Manage routes, access and traffic from one clear gateway.</p>
+                </div>
+            </aside>
         </div>
     <script>
-        AOS.init();
         var registerMode = false;
+        var loginRealmsReady = false;
         var redirectionAddress = "/";
         var loginAddress = "/api/auth/login";
         $(".checkbox").checkbox();
         $(document).ready(function(){
-            var currentdate = new Date(); 
-            var datetime = currentdate.getDate() + "/"
-                + (currentdate.getMonth()+1)  + "/" 
-                + currentdate.getFullYear() + " "  
-                + currentdate.getHours() + ":"  
-                + currentdate.getMinutes() + ":" 
-                + currentdate.getSeconds();
-            $("#requestTime").text(datetime);
-
             //Check if this is a new system
             $.get("/api/auth/userCount", function(data){
                 if (data == 0){
@@ -245,7 +551,33 @@
                     registerMode = true;
                     $(".loginOnly").hide();
                     $(".registerOnly").show();
+                    $("#loginHeading").text("Create your account");
+                    $("#loginDescription").text("Set up your first account to get started.");
                 }
+            });
+            $.get("/api/auth/realms", function(realms) {
+                if (!Array.isArray(realms)) {
+                    $("#errmsg").text("Unable to load sign-in realms; local sign-in is still available.");
+                    loginRealmsReady = true;
+                    $("#loginRealm").val("local").prop("disabled", false);
+                    $("#loginbtn").prop("disabled", false);
+                    return;
+                }
+                let defaultRealmID = "local";
+                const defaultRealm = realms.find(function(realm) { return realm.isDefault; });
+                if (defaultRealm) defaultRealmID = defaultRealm.id;
+                $("#loginRealm").empty();
+                realms.forEach(function(realm) {
+                    $("#loginRealm").append($("<option>").val(realm.id).text(realm.name));
+                });
+                $("#loginRealm").val(defaultRealmID);
+                loginRealmsReady = true;
+                $("#loginRealm, #loginbtn").prop("disabled", false);
+            }).fail(function() {
+                $("#errmsg").text("Unable to load sign-in realms; local sign-in is still available.");
+                loginRealmsReady = true;
+                $("#loginRealm").val("local").prop("disabled", false);
+                $("#loginbtn").prop("disabled", false);
             });
             //Check if the user already logged in
             $.get("/api/auth/checkLogin",function(data){
@@ -269,15 +601,6 @@
             
         });
 
-        function updateYear() {
-            const year = new Date().getFullYear();
-            const elements = document.getElementsByClassName("year");
-            for (let i = 0; i < elements.length; i++) {
-                elements[i].textContent = year;
-            }
-        }
-        updateYear();
-
         //Event handlers for buttons
         $("#loginbtn").on("click",function(){
             login();
@@ -287,19 +610,17 @@
             if (event.keyCode === 13) {
                 event.preventDefault();
                 if (registerMode){
-                    //Register mode
-                    if ($(this).attr("id") == "repeatMagic"){
+                    if ($(this).attr("id") === "repeatMagic") {
                         $("#regsiterbtn").click();
-                    }else{
-                        //Focus to next field
-                        $(this).next().focus();
+                    } else if ($(this).attr("id") === "username") {
+                        $("#magic").focus();
+                    } else if ($(this).attr("id") === "magic") {
+                        $("#repeatMagic").focus();
                     }
-                }else{
-                    //Login mode
-                    if ($(this).attr("id") == "magic"){
+                } else {
+                    if ($(this).attr("id") === "magic") {
                         login();
-                    }else{
-                        //Fuocus to password field
+                    } else if ($(this).attr("id") === "username") {
                         $("#magic").focus();
                     }
                 }
@@ -343,6 +664,7 @@
 
         //Login system with the given username and password
         function login(){
+            if (!loginRealmsReady) return;
             let username = $("#username").val();
             let magic = $("#magic").val();
             let rmbme = document.getElementById("rmbme").checked;
@@ -359,11 +681,14 @@
                     "username": username, 
                     "password": magic, 
                     "rmbme": rmbme,
+                    "realmID": $("#loginRealm").val() || "local",
                 },
                 success: function(data){
                     if (data.error !== undefined){
                         //Something went wrong during the login
-                        $("#errmsg").html(`<i class="red remove icon"></i> ${data.error}`);
+                        $("#errmsg").empty()
+                            .append($("<i>").addClass("red remove icon"))
+                            .append(document.createTextNode(" " + data.error));
                         $("#errmsg").stop().finish().slideDown('fast');
                     }else if(data.redirect !== undefined){
                         //LDAP Related Code
@@ -383,7 +708,8 @@
                     $("input").removeClass('disabled');
                 },
                 error: function(){
-                    alert("Something went wrong.")
+                    $("#errmsg").text("Unable to sign in right now. Please try again.").stop().finish().slideDown("fast");
+                    $("input").removeClass("disabled");
                 }
             });
 
@@ -393,20 +719,6 @@
             if(name=(new RegExp('[?&]'+encodeURIComponent(name)+'=([^&]*)')).exec(location.search))
                 return decodeURIComponent(name[1]);
         }
-
-        $(".thisyear").text(new Date().getFullYear());
-
-        function updateRenderElements(){
-            if (window.innerHeight < 520){
-                $(".bottombar").hide();
-            }else{
-                $(".bottombar").show();
-            }
-        }
-        updateRenderElements();
-        $(window).on("resize", function(){
-            updateRenderElements();
-        });
     </script>
     </body>
 </html>

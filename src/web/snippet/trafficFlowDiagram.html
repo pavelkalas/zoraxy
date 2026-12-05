@@ -49,13 +49,125 @@
             padding: 0;
             background: var(--bg-canvas);
             color: var(--text-primary);
+            height: 100vh;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        #diagram-toolbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            padding: 14px 16px 8px;
+            flex: 0 0 auto;
+        }
+
+        .diagram-heading {
+            min-width: 0;
+        }
+
+        .diagram-heading h2 {
+            margin: 0;
+            font-size: 17px;
+            line-height: 1.25;
+            color: var(--text-primary);
+        }
+
+        .diagram-heading p {
+            margin: 4px 0 0;
+            font-size: 12px;
+            color: var(--text-secondary);
+        }
+
+        #domain-filter {
+            width: min(390px, 48vw);
+            min-width: 220px;
+            padding: 9px 12px;
+            border: 1px solid rgba(128,128,128,0.3);
+            border-radius: 8px;
+            background: var(--node-proxy-bg);
+            color: var(--text-primary);
+            font: inherit;
+        }
+
+        #diagram-summary {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 10px;
+            padding: 0 16px 12px;
+            flex: 0 0 auto;
+        }
+
+        .diagram-summary-card {
+            min-width: 0;
+            padding: 10px 12px;
+            border: 1px solid rgba(128,128,128,0.2);
+            border-radius: 9px;
+            background: var(--node-proxy-bg);
+        }
+
+        .diagram-summary-label {
+            display: block;
+            font-size: 11px;
+            color: var(--text-secondary);
+        }
+
+        .diagram-summary-value {
+            display: block;
+            margin-top: 3px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            font-size: 18px;
+            font-weight: 700;
+            color: var(--text-primary);
+        }
+
+        .diagram-summary-note {
+            display: block;
+            margin-top: 2px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            font-size: 10px;
+            color: var(--text-secondary);
+        }
+
+        @media (max-width: 700px) {
+            #diagram-toolbar {
+                align-items: stretch;
+                flex-direction: column;
+                gap: 10px;
+                padding: 12px 12px 8px;
+            }
+
+            #domain-filter {
+                width: 100%;
+                min-width: 0;
+            }
+
+            #diagram-summary {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                padding: 0 12px 10px;
+                gap: 7px;
+            }
+
+            .diagram-summary-card {
+                padding: 8px 10px;
+            }
+
+            .diagram-summary-value {
+                font-size: 16px;
+            }
         }
 
         #diagram-wrapper {
             position: relative;
             width: 100%;
-            height: 100vh;
-            min-height: 300px;
+            flex: 1 1 auto;
+            min-height: 380px;
             overflow: hidden;
             cursor: grab;
             user-select: none;
@@ -178,6 +290,29 @@
             fill: rgba(255, 107, 107, 0.12);
             stroke: #ff6b6b;
             stroke-width: 2;
+            animation: underAttackBlink 0.9s steps(2, end) infinite;
+        }
+
+        @keyframes underAttackBlink {
+            0%, 100% {
+                fill: rgba(255, 65, 65, 0.10);
+                stroke: #ff6b6b;
+                stroke-width: 2;
+            }
+            50% {
+                fill: rgba(255, 35, 35, 0.34);
+                stroke: #ff1f1f;
+                stroke-width: 4;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .proxy-node.under-attack rect {
+                animation: none;
+                fill: rgba(255, 65, 65, 0.24);
+                stroke: #ff1f1f;
+                stroke-width: 3;
+            }
         }
 
         .upstream-node rect {
@@ -233,6 +368,25 @@
 
         .flow-edge-disabled {
             stroke: var(--node-disabled-border);
+        }
+
+        .flow-edge-blocked {
+            stroke: #ef4444;
+            stroke-dasharray: 8 6;
+            opacity: 0.9;
+        }
+
+        .flow-block-mark circle {
+            fill: var(--node-proxy-bg);
+            stroke: #ef4444;
+            stroke-width: 2;
+        }
+
+        .flow-block-mark path {
+            fill: none;
+            stroke: #ef4444;
+            stroke-width: 2.5;
+            stroke-linecap: round;
         }
 
         .flow-dash {
@@ -305,13 +459,48 @@
         .legend-line-proxy { background: var(--edge-color); }
         .legend-line-upstream { background: var(--edge-upstream-color); }
         .legend-line-disabled { background: #bbb; }
+        .legend-line-blocked {
+            height: 0;
+            border-top: 2px dashed #ef4444;
+        }
     </style>
 </head>
 <body class="darkTheme">
     <link rel="stylesheet" href="../darktheme.css">
     <script src="../script/darktheme.js"></script>
     <div id="loadingMsg" style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:200;"><i class="spinner loading icon"></i> Loading traffic data...</div>
-    <div id="noDataMsg" style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:200;display:none;"><i class="info circle icon"></i> No proxy rules found.</div>
+    <div id="noDataMsg" style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:200;display:none;"><i class="info circle icon"></i> No proxy rules match this filter.</div>
+    <div id="diagram-toolbar">
+        <div class="diagram-heading">
+            <h2>Traffic flow by website</h2>
+            <p>Today's page requests and configured upstreams · choose one site or a whole domain group</p>
+        </div>
+        <select id="domain-filter" aria-label="Filter traffic diagram by website">
+            <option value="all">All websites</option>
+        </select>
+    </div>
+    <div id="diagram-summary" aria-live="polite">
+        <div class="diagram-summary-card">
+            <span class="diagram-summary-label">Page requests today</span>
+            <strong class="diagram-summary-value" id="summaryRequests">-</strong>
+            <span class="diagram-summary-note">for selected website(s)</span>
+        </div>
+        <div class="diagram-summary-card">
+            <span class="diagram-summary-label">Proxy rules</span>
+            <strong class="diagram-summary-value" id="summaryRules">-</strong>
+            <span class="diagram-summary-note" id="summaryRulesNote">enabled</span>
+        </div>
+        <div class="diagram-summary-card">
+            <span class="diagram-summary-label">Upstream services</span>
+            <strong class="diagram-summary-value" id="summaryUpstreams">-</strong>
+            <span class="diagram-summary-note" id="summaryUpstreamsNote">configured for selection</span>
+        </div>
+        <div class="diagram-summary-card">
+            <span class="diagram-summary-label">Protection state</span>
+            <strong class="diagram-summary-value" id="summaryProtection">-</strong>
+            <span class="diagram-summary-note" id="summaryProtectionNote">for selected website(s)</span>
+        </div>
+    </div>
     <div id="diagram-wrapper">
         <div id="diagram-pan-container">
             <div id="grid-bg"></div>
@@ -333,6 +522,7 @@
         <div id="legend-overlay">
             <div class="legend-item"><div class="legend-line legend-line-proxy"></div> Internet → Proxy Rule</div>
             <div class="legend-item"><div class="legend-line legend-line-upstream"></div> Proxy Rule → Upstream</div>
+            <div class="legend-item"><div class="legend-line legend-line-blocked"></div> Under attack / traffic blocked</div>
             <div class="legend-item"><div class="legend-line legend-line-disabled" style="border-top:2px dashed #bbb;height:0;width:24px;"></div> Disabled / Inactive</div>
         </div>
     </div>
@@ -350,7 +540,8 @@
     const CANVAS_PADDING_Y = 24;
     const MIN_EDGE_W = 1.2;
     const MAX_EDGE_W = 10;
-    const ANIM_SPEEDS = [2.2, 1.8, 1.4, 1.1, 0.8]; // seconds, index by traffic tier
+    const MAX_ANIMATED_EDGES = 80;
+    const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     /* Zoom & Pan State */
     let panX = 20, panY = 20;
@@ -360,10 +551,88 @@
 
     /* Layout orientation: "horizontal" (Internet on the left) or
        "vertical" (Internet on top, upstreams at the bottom).
-       Defaults to vertical to fit the status page's tall left column.
+       Defaults to horizontal to use the status page's full-width layout.
        Persisted in localStorage so the user's preference sticks. */
-    let orientation = localStorage.getItem("zoraxy_trafficflow_orientation") || "vertical";
+    let orientation = localStorage.getItem("zoraxy_trafficflow_orientation") || "horizontal";
     let _lastData = null; // cache of the most recent API payload for re-render on rotate
+    let _diagramRequestPending = false;
+    let _hasLoadedDiagram = false;
+
+    function populateDomainFilter(proxies) {
+        const filter = document.getElementById("domain-filter");
+        const selectedValue = filter.value;
+        const groups = new Map();
+        const domains = new Set();
+
+        for (const proxy of proxies) {
+            const domain = proxy.domain || "";
+            if (!domain) continue;
+            domains.add(domain);
+            const group = proxy.domainGroup || domain;
+            groups.set(group, (groups.get(group) || 0) + 1);
+        }
+
+        filter.innerHTML = "";
+        filter.add(new Option("All websites", "all"));
+
+        for (const [group, count] of Array.from(groups.entries()).sort((a, b) => a[0].localeCompare(b[0]))) {
+            filter.add(new Option(`*.${group} + root (${count} site${count === 1 ? "" : "s"})`, "group:" + encodeURIComponent(group)));
+        }
+
+        for (const domain of Array.from(domains).sort((a, b) => a.localeCompare(b))) {
+            filter.add(new Option(domain, "host:" + encodeURIComponent(domain)));
+        }
+
+        if (Array.from(filter.options).some(option => option.value === selectedValue)) {
+            filter.value = selectedValue;
+        }
+    }
+
+    function selectedProxies(data) {
+        const value = document.getElementById("domain-filter").value;
+        const proxies = data.proxies || [];
+        if (value === "all") return proxies.slice();
+
+        const separator = value.indexOf(":");
+        const filterType = value.slice(0, separator);
+        const filterValue = decodeURIComponent(value.slice(separator + 1)).toLowerCase();
+        if (filterType === "group") {
+            return proxies.filter(proxy => (proxy.domainGroup || proxy.domain).toLowerCase() === filterValue);
+        }
+        if (filterType === "host") {
+            return proxies.filter(proxy => proxy.domain.toLowerCase() === filterValue);
+        }
+        return proxies.slice();
+    }
+
+    function renderSelectionSummary(proxies) {
+        const requestCount = proxies.reduce((sum, proxy) => sum + (Number(proxy.requestCount) || 0), 0);
+        const enabledCount = proxies.filter(proxy => !proxy.disabled).length;
+        const underAttackCount = proxies.filter(proxy => proxy.underAttack).length;
+        const upstreams = new Map();
+        for (const proxy of proxies) {
+            for (const upstream of (proxy.upstreams || [])) {
+                const current = upstreams.get(upstream.origin);
+                if (current) {
+                    current.uses++;
+                    if (!upstream.inactive) current.inactive = false;
+                } else {
+                    upstreams.set(upstream.origin, { uses: 1, inactive: !!upstream.inactive });
+                }
+            }
+        }
+        const activeUpstreams = Array.from(upstreams.values()).filter(upstream => !upstream.inactive).length;
+
+        document.getElementById("summaryRequests").textContent = fmtCount(requestCount);
+        document.getElementById("summaryRules").textContent = String(proxies.length);
+        document.getElementById("summaryRulesNote").textContent = `${enabledCount} enabled · ${proxies.length - enabledCount} disabled`;
+        document.getElementById("summaryUpstreams").textContent = String(upstreams.size);
+        document.getElementById("summaryUpstreamsNote").textContent = `${activeUpstreams} active · ${upstreams.size - activeUpstreams} inactive`;
+        document.getElementById("summaryProtection").textContent = underAttackCount ? "Active" : "Normal";
+        document.getElementById("summaryProtectionNote").textContent = underAttackCount
+            ? `${underAttackCount} website${underAttackCount === 1 ? "" : "s"} showing protection`
+            : "No selected website is under attack";
+    }
 
     /* SVG namespace helper */
     function svgEl(tag, attrs) {
@@ -405,6 +674,10 @@
     /* Build a rounded-rect node group */
     function buildProxyNode(proxy, x, y) {
         const g = svgEl("g", { class: "proxy-node" + (proxy.disabled ? " disabled" : "") + (proxy.underAttack ? " under-attack" : "") });
+        const description = `${proxy.domain}: ${fmtCount(proxy.requestCount)} page requests today; ${proxy.disabled ? "disabled" : "enabled"}${proxy.underAttack ? "; protection active" : ""}`;
+        const title = svgEl("title");
+        title.textContent = description;
+        g.appendChild(title);
 
         const rx = 8;
         g.appendChild(svgEl("rect", {
@@ -418,7 +691,7 @@
             x: x + 10, y: y + 19,
             class: "node-title"
         });
-        titleEl.textContent = truncate(proxy.domain, 22);
+        titleEl.textContent = truncate(proxy.domain, proxy.underAttack ? 14 : 22);
         g.appendChild(titleEl);
 
         // Status / disabled / under-attack badge
@@ -428,13 +701,13 @@
             g.appendChild(badge);
         } else if (proxy.underAttack) {
             const badge = svgEl("text", { x: x + PROXY_W - 10, y: y + 19, class: "node-subtitle", "text-anchor": "end", style: "fill:#ff6b6b; font-weight:bold;" });
-            badge.textContent = "under attack";
+            badge.textContent = "ATTACK";
             g.appendChild(badge);
         }
 
         // Request count
         const countEl = svgEl("text", { x: x + 10, y: y + 36, class: "node-count" });
-        countEl.textContent = fmtCount(proxy.requestCount) + " req";
+        countEl.textContent = fmtCount(proxy.requestCount) + " pages";
         g.appendChild(countEl);
 
         // Upstream count hint
@@ -447,15 +720,15 @@
 
     function buildUpstreamNode(upstream, x, y) {
         const g = svgEl("g", { class: "upstream-node" + (upstream.inactive ? " inactive" : "") });
+        const title = svgEl("title");
+        title.textContent = `${upstream.origin}: used by ${upstream.uses} selected proxy rule${upstream.uses === 1 ? "" : "s"}`;
+        g.appendChild(title);
         const rx = 8;
         g.appendChild(svgEl("rect", {
             x, y, width: UPSTREAM_W, height: UPSTREAM_H,
             rx, ry: rx,
             filter: "url(#shadow)"
         }));
-
-        // TLS badge
-        const tlsBadge = upstream.requireTLS ? "🔒 " : "";
 
         const titleEl = svgEl("text", { x: x + 10, y: y + 17, class: "node-title" });
         titleEl.textContent = truncate(upstream.origin, 20);
@@ -472,7 +745,7 @@
         }
 
         const countEl = svgEl("text", { x: x + 10, y: y + 34, class: "node-count" });
-        countEl.textContent = fmtCount(upstream.requestCount) + " req";
+        countEl.textContent = upstream.uses + " selected rule" + (upstream.uses === 1 ? "" : "s");
         g.appendChild(countEl);
 
         return g;
@@ -546,7 +819,7 @@
         g.appendChild(base);
 
         // Animated dashes on top
-        if (count > 0) {
+        if (count > 0 && edgeIndex < MAX_ANIMATED_EDGES && !prefersReducedMotion) {
             const dashClass = colorClass.includes("internet") ? "flow-dash flow-dash-internet" : "flow-dash flow-dash-upstream";
             const dash = svgEl("path", {
                 d,
@@ -564,12 +837,22 @@
         return g;
     }
 
+    function buildBlockedFlowMarker(x1, y1, x2, y2) {
+        const x = (x1 + x2) / 2;
+        const y = (y1 + y2) / 2;
+        const marker = svgEl("g", { class: "flow-block-mark", "aria-label": "Traffic blocked by under-attack protection" });
+        marker.appendChild(svgEl("circle", { cx: x, cy: y, r: 10 }));
+        marker.appendChild(svgEl("path", { d: `M ${x - 4.5} ${y - 4.5} L ${x + 4.5} ${y + 4.5} M ${x + 4.5} ${y - 4.5} L ${x - 4.5} ${y + 4.5}` }));
+        return marker;
+    }
+
     /* Main render function: build and populate the SVG diagram from API data */
     function renderDiagram(data) {
         const svg = document.getElementById("diagram-canvas");
         svg.innerHTML = "";
 
-        const proxies = data.proxies || [];
+        const proxies = selectedProxies(data);
+        renderSelectionSummary(proxies);
 
         if (proxies.length === 0) {
             document.getElementById("noDataMsg").style.display = "block";
@@ -580,6 +863,10 @@
         svg.style.display = "block";
 
         const vertical = orientation === "vertical";
+        const viewportWidth = document.getElementById("diagram-wrapper").clientWidth;
+        const internetX = COL_INTERNET_X;
+        const proxyX = vertical ? COL_PROXY_X : Math.max(COL_PROXY_X, Math.round(viewportWidth * 0.4));
+        const upstreamX = vertical ? COL_UPSTREAM_X : Math.max(proxyX + PROXY_W + 50, Math.round(viewportWidth * 0.72));
 
         // Map a (primary, cross) layout coordinate to screen (x, y).
         //   primary = flow axis (Internet → Proxy → Upstream)
@@ -609,29 +896,26 @@
         svg.appendChild(defs);
 
         // Sort proxies by request count, highest first
-        proxies.sort((a, b) => b.requestCount - a.requestCount);
+        proxies.sort((a, b) => (Number(b.requestCount) || 0) - (Number(a.requestCount) || 0));
 
         // Compute max traffic count for edge width scaling
-        const maxProxyCount = Math.max(...proxies.map(p => p.requestCount), 1);
+        const maxProxyCount = proxies.reduce((max, proxy) => Math.max(max, Number(proxy.requestCount) || 0), 1);
 
         // Build deduplicated upstream map
-        // Key: origin string → { origin, requireTLS, inactive, requestCount, rowIndex }
-        // Traffic counts are summed across all proxy rules that share the same upstream.
-        // A shared upstream is considered active if at least one proxy treats it as active.
+        // Key: origin string → { origin, requireTLS, inactive, uses, rowIndex }
         const upstreamMap = new Map();
         for (const proxy of proxies) {
-            for (const us of proxy.upstreams) {
+            for (const us of (proxy.upstreams || [])) {
                 if (upstreamMap.has(us.origin)) {
                     const existing = upstreamMap.get(us.origin);
-                    // upstream.requestCount is a global stat (not per-proxy), so take the max, not the sum
-                    existing.requestCount = Math.max(existing.requestCount, us.requestCount);
+                    existing.uses++;
                     if (!us.inactive) existing.inactive = false;
                 } else {
                     upstreamMap.set(us.origin, {
                         origin:       us.origin,
                         requireTLS:   us.requireTLS,
                         inactive:     us.inactive,
-                        requestCount: us.requestCount,
+                        uses:         1,
                         rowIndex:     -1, // assigned below
                     });
                 }
@@ -653,8 +937,6 @@
         }
 
         const totalUpstreamRows = nextRow;
-        const maxUpstreamCount  = Math.max(...Array.from(upstreamMap.values()).map(u => u.requestCount), 1);
-
         // Column sizes along the cross (stacking) axis
         const upstreamColumnCross = totalUpstreamRows * (upstreamCrossExtent + ROW_GAP_UPSTREAM) - ROW_GAP_UPSTREAM;
         const proxyColumnCross    = proxies.length * (proxyCrossExtent + ROW_GAP_PROXY) - ROW_GAP_PROXY;
@@ -666,7 +948,9 @@
         const internetCrossCenter = crossSize / 2;
 
         // Primary axis is fixed by the column positions; swap into width/height
-        const primarySize = COL_UPSTREAM_X + upstreamPrimaryExtent + 40;
+        const primarySize = vertical
+            ? upstreamX + upstreamPrimaryExtent + 40
+            : Math.max(viewportWidth, upstreamX + upstreamPrimaryExtent + 40);
         const canvasWidth  = vertical ? crossSize   : primarySize;
         const canvasHeight = vertical ? primarySize : crossSize;
         svg.setAttribute("width", canvasWidth);
@@ -680,8 +964,8 @@
         svg.appendChild(nodeGroup);
 
         // Place Internet node at the start of the primary axis, centred on cross axis
-        const internetPrimaryCenter = COL_INTERNET_X + INTERNET_W / 2;
-        const internetTL = toXY(COL_INTERNET_X, internetCrossCenter - internetCrossExtent / 2);
+        const internetPrimaryCenter = internetX + INTERNET_W / 2;
+        const internetTL = toXY(internetX, internetCrossCenter - internetCrossExtent / 2);
         nodeGroup.appendChild(buildInternetNode(internetTL.x, internetTL.y, INTERNET_H));
 
         // Internet exit connection point (far primary edge of the circle, cross centre)
@@ -694,51 +978,54 @@
             const proxyCrossCenter = proxyCrossStart + pi * (proxyCrossExtent + ROW_GAP_PROXY) + proxyCrossExtent / 2;
 
             // Proxy node top-left and connection points
-            const proxyTL    = toXY(COL_PROXY_X, proxyCrossCenter - proxyCrossExtent / 2);
-            const proxyEntry = toXY(COL_PROXY_X, proxyCrossCenter);                       // near primary edge
-            const proxyExit  = toXY(COL_PROXY_X + proxyPrimaryExtent, proxyCrossCenter);  // far primary edge
+            const proxyTL    = toXY(proxyX, proxyCrossCenter - proxyCrossExtent / 2);
+            const proxyEntry = toXY(proxyX, proxyCrossCenter);                       // near primary edge
+            const proxyExit  = toXY(proxyX + proxyPrimaryExtent, proxyCrossCenter);  // far primary edge
 
             // Draw edge from Internet node to proxy node
-            const w1 = proxy.disabled ? MIN_EDGE_W : edgeWidth(proxy.requestCount, maxProxyCount);
+            const requestCount = Number(proxy.requestCount) || 0;
+            const w1 = proxy.disabled ? MIN_EDGE_W : edgeWidth(requestCount, maxProxyCount);
             edgeGroup.appendChild(buildFlowEdge(
                 internetExit.x, internetExit.y,
                 proxyEntry.x, proxyEntry.y,
-                w1, "flow-edge-internet",
-                proxy.disabled ? 0 : proxy.requestCount, maxProxyCount, edgeIndex++
+                w1, proxy.underAttack ? "flow-edge-blocked" : "flow-edge-internet",
+                proxy.disabled || proxy.underAttack ? 0 : requestCount, maxProxyCount, edgeIndex++
             ));
+            if (proxy.underAttack) {
+                edgeGroup.appendChild(buildBlockedFlowMarker(internetExit.x, internetExit.y, proxyEntry.x, proxyEntry.y));
+            }
 
             // Proxy node
             nodeGroup.appendChild(buildProxyNode(proxy, proxyTL.x, proxyTL.y));
 
             // Draw edges from proxy to each deduplicated upstream
-            if (proxy.upstreams.length > 0) {
+            if ((proxy.upstreams || []).length > 0) {
                 for (const upstream of proxy.upstreams) {
                     const dedupedUs = upstreamMap.get(upstream.origin);
                     const upstreamCrossCenter = upstreamCrossStart + dedupedUs.rowIndex * (upstreamCrossExtent + ROW_GAP_UPSTREAM) + upstreamCrossExtent / 2;
-                    const upstreamEntry = toXY(COL_UPSTREAM_X, upstreamCrossCenter);
+                    const upstreamEntry = toXY(upstreamX, upstreamCrossCenter);
 
                     const linkDisabled = upstream.inactive || proxy.disabled;
-                    const w2 = linkDisabled ? MIN_EDGE_W
-                        : edgeWidth(Math.min(proxy.requestCount, upstream.requestCount), maxUpstreamCount);
+                    const w2 = linkDisabled ? MIN_EDGE_W : edgeWidth(requestCount, maxProxyCount);
                     edgeGroup.appendChild(buildFlowEdge(
                         proxyExit.x, proxyExit.y,
                         upstreamEntry.x, upstreamEntry.y,
                         w2, linkDisabled ? "flow-edge-disabled" : "flow-edge-upstream",
-                        linkDisabled ? 0 : Math.min(proxy.requestCount, upstream.requestCount),
-                        maxUpstreamCount, edgeIndex++
+                        linkDisabled ? 0 : requestCount,
+                        maxProxyCount, edgeIndex++
                     ));
                 }
             } else {
                 // No upstreams — draw edge to this proxy's placeholder row
                 const phRow = noUpstreamProxyRows.get(proxy.domain);
                 const upstreamCrossCenter = upstreamCrossStart + phRow * (upstreamCrossExtent + ROW_GAP_UPSTREAM) + upstreamCrossExtent / 2;
-                const upstreamEntry = toXY(COL_UPSTREAM_X, upstreamCrossCenter);
+                const upstreamEntry = toXY(upstreamX, upstreamCrossCenter);
                 edgeGroup.appendChild(buildFlowEdge(
                     proxyExit.x, proxyExit.y,
                     upstreamEntry.x, upstreamEntry.y,
                     MIN_EDGE_W, "flow-edge-upstream", 0, 1, edgeIndex++
                 ));
-                const phTL = toXY(COL_UPSTREAM_X, upstreamCrossCenter - upstreamCrossExtent / 2);
+                const phTL = toXY(upstreamX, upstreamCrossCenter - upstreamCrossExtent / 2);
                 const ph = svgEl("g", { class: "upstream-node inactive" });
                 ph.appendChild(svgEl("rect", {
                     x: phTL.x, y: phTL.y,
@@ -754,28 +1041,40 @@
         // Render each unique upstream node exactly once
         for (const dedupedUs of upstreamMap.values()) {
             const upstreamCrossCenter = upstreamCrossStart + dedupedUs.rowIndex * (upstreamCrossExtent + ROW_GAP_UPSTREAM) + upstreamCrossExtent / 2;
-            const usTL = toXY(COL_UPSTREAM_X, upstreamCrossCenter - upstreamCrossExtent / 2);
+            const usTL = toXY(upstreamX, upstreamCrossCenter - upstreamCrossExtent / 2);
             nodeGroup.appendChild(buildUpstreamNode(dedupedUs, usTL.x, usTL.y));
         }
     }
 
     /* Fetch traffic map from API and trigger diagram render */
     function loadDiagram() {
-        document.getElementById("loadingMsg").style.display = "block";
-        document.getElementById("diagram-canvas").style.display = "none";
-        document.getElementById("noDataMsg").style.display = "none";
+        if (_diagramRequestPending || document.hidden) return;
+        _diagramRequestPending = true;
+        if (!_hasLoadedDiagram) {
+            document.getElementById("loadingMsg").style.display = "block";
+        }
 
         $.get("/api/stats/trafficmap", function(data) {
-            document.getElementById("loadingMsg").style.display = "none";
+            const proxies = Array.isArray(data.proxies) ? data.proxies : [];
+            populateDomainFilter(proxies);
             _lastData = data;
             renderDiagram(data);
+            document.querySelector(".diagram-heading p").textContent =
+                "Today's page requests and configured upstreams · choose one site or a whole domain group";
+            _hasLoadedDiagram = true;
             if (_firstLoad) {
                 _firstLoad = false;
                 recenterDiagram();
             }
-        }).fail(function() {
-            document.getElementById("loadingMsg").innerHTML =
-                '<i class="exclamation triangle icon"></i> Failed to load traffic data.';
+        }).fail(function(xhr, status, error) {
+            const message = _hasLoadedDiagram
+                ? "Refresh failed; showing the last available traffic data."
+                : "Failed to load traffic data.";
+            document.querySelector(".diagram-heading p").textContent = message;
+            console.error("Failed to load traffic map data:", status, error);
+        }).always(function() {
+            document.getElementById("loadingMsg").style.display = "none";
+            _diagramRequestPending = false;
         });
     }
 
@@ -939,6 +1238,17 @@
         toggleOrientation();
     });
 
+    document.getElementById("domain-filter").addEventListener("change", () => {
+        if (!_lastData) return;
+        renderDiagram(_lastData);
+        zoom = 1;
+        recenterDiagram();
+    });
+
+    document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) loadDiagram();
+    });
+
     document.addEventListener("fullscreenchange", () => {
         const btn = document.getElementById("btn-fullscreen");
         if (document.fullscreenElement) {
@@ -954,7 +1264,9 @@
     updateRotateButton();
     applyTransform();
     loadDiagram();
-    setInterval(loadDiagram, 30000);
+    setInterval(() => {
+        if (!document.hidden) loadDiagram();
+    }, 30000);
     </script>
 </body>
 </html>

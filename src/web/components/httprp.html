@@ -14,6 +14,58 @@
 
         .httpProxyListTools{
             width: 100%;
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 0.6em;
+        }
+
+        .proxyGroupingHint{
+            color: var(--text_color_secondary);
+            margin-left: auto;
+        }
+
+        #httpProxyList .domain-group-row td{
+            padding: 0.75em 1em !important;
+            background: var(--theme_bg_secondary);
+            border-top: 1px solid var(--divider_color);
+        }
+
+        #httpProxyList .domainGroupToggle{
+            display: inline-flex;
+            align-items: center;
+            gap: 0.65em;
+            width: 100%;
+            padding: 0;
+            border: 0;
+            color: var(--text_color);
+            background: transparent;
+            text-align: left;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        #httpProxyList .domainGroupToggle:hover{
+            color: var(--theme_background);
+        }
+
+        #httpProxyList .domainGroupToggle .domainGroupCount{
+            color: var(--text_color_secondary);
+            font-size: 0.85em;
+            font-weight: 400;
+        }
+
+        #httpProxyList .domainGroupToggle .domainGroupChevron{
+            margin-left: auto;
+            transition: transform 0.18s ease;
+        }
+
+        #httpProxyList .domainGroupToggle[aria-expanded="true"] .domainGroupChevron{
+            transform: rotate(90deg);
+        }
+
+        body.darkTheme #httpProxyList .domain-group-row td{
+            background: var(--theme_bg_secondary);
         }
 
         .tag-select{
@@ -212,29 +264,30 @@
                 </div>
             </div>
         </div>
-        <div class="ui small input"  style="width: 300px; height: 38px;">
+        <div class="ui small input" style="width: min(100%, 340px); height: 38px;">
             <!-- Prevent the browser from filling the saved Zoraxy login account into the  input searchInput below -->
             <input type="password"  autocomplete="off" hidden/>
-            <input type="text" id="searchInput"  placeholder="Quick Search" onkeydown="handleSearchInput(event);" onchange="handleSearchInput(event);" onblur="handleSearchInput(event);">
+            <input type="text" id="searchInput" placeholder="Filter domains and aliases" onkeydown="handleSearchInput(event);" oninput="handleSearchInput(event);">
         </div>
-        <button class="ui basic orange button" onclick="setUnderAttack(true);"><i class="ui shield icon"></i> Under attack</button>
-        <button class="ui basic green button" onclick="setUnderAttack(false);"><i class="ui shield icon"></i> Recover</button>
-        <button class="ui basic button" id="detailViewToggle" onclick="toggleDetailViewButton();" style="float: right;">
+        <button class="ui orange button" onclick="setUnderAttack(true);" title="Show the under-attack page for selected domains"><i class="ui shield icon"></i> Under attack? Block traffic…</button>
+        <button class="ui basic green button" onclick="setUnderAttack(false);" title="Restore normal traffic for selected domains"><i class="ui check circle icon"></i> Unblock target traffic</button>
+        <span class="ui basic label proxyGroupingHint"><i class="sitemap icon"></i> Grouped by registered domain</span>
+        <button class="ui basic button" id="detailViewToggle" onclick="toggleDetailViewButton();">
             Basics View
         </button>
     </div>
     
     <div id="httpProxyTableWrapper" style="width: 100%; overflow-x: auto; margin-bottom: 1em; min-height: 300px;">
-        <table class="ui unstackable sortable compact celled definition table">
+        <table id="httpProxyTable" class="ui unstackable compact celled definition table no-auto-sort">
             <thead>
                 <tr>
                     <th class="no-sort" style="width:30px;"><input type="checkbox" id="uaSelectAll" onchange="toggleSelectAll();" title="Select all"></th>
-                    <th></th>
-                    <th>Host</th>
-                    <th class="details-view">Alt. Listening Addr</th>
-                    <th>Destination</th>
-                    <th class="details-view">Authentication</th>
-                    <th>Virtual Directory</th>
+                    <th class="no-sort"></th>
+                    <th class="no-sort">Host</th>
+                    <th class="no-sort details-view">Alt. Listening Addr</th>
+                    <th class="no-sort">Destination</th>
+                    <th class="no-sort details-view">Authentication</th>
+                    <th class="no-sort">Virtual Directory</th>
                     <th class="no-sort">Tags</th>
                     <th class="no-sort" style="width:100px; cursor: default !important;"></th>
                 </tr>
@@ -555,6 +608,26 @@
                                         <label>Zoraxy Auth</label>
                                     </div>
                                 </div>
+                                <div class="field">
+                                    <div class="ui radio checkbox">
+                                        <input type="radio" value="5" name="authProviderType">
+                                        <label>Active Directory (LDAP)</label>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="field ldapRealmSelection" style="display:none;">
+                                <label>Active Directory realm</label>
+                                <select class="ldapRealmSelector" style="display:block;width:100%;min-height:2.7em;padding:0.6em 1em;border:1px solid rgba(34,36,38,.15);border-radius:.28571429rem;background:#fff;color:rgba(0,0,0,.87);">
+                                    <option value="">Select an AD realm</option>
+                                </select>
+                                <small class="ldapRealmRequired" style="display:none;">Select a configured AD realm to enable LDAP authentication.</small>
+                                <div class="field" style="margin-top:0.8em;">
+                                    <label>Additional group required for this proxy (optional)</label>
+                                    <input type="text" class="ldapProxyAllowedGroup" placeholder="CN=App Users,OU=Groups,DC=example,DC=com">
+                                    <small>Users must also be direct members of this group. The realm's allowed-group rule still applies.</small>
+                                </div>
+                                <small class="ldapRealmLoadError" style="display:none;">Unable to load AD realms.</small>
+                                <small>Manage directory connections from Realms.</small>
                             </div>
                             <br>
                             <button class="ui basic compact small button editBasicAuthCredentialsBtn" style="margin-left: 0.4em; margin-top: 0.4em;"><i class="ui blue user circle icon"></i> Basic Auth Credentials</button>
@@ -603,6 +676,41 @@
                                     req / sec / IP
                                 </label>
                             </div>
+                            <div class="ui divider"></div>
+                            <!-- Automatic DDoS protection -->
+                            <label><b>Automatic DDoS Protection</b></label>
+                            <p style="opacity:0.75; margin-top:0.35em;">
+                                Counts requests for this proxy rule. The default is 1,200 requests per 60 seconds with a 10-minute block. When exceeded, Zoraxy shows the Under attack page instead of forwarding traffic.
+                            </p>
+                            <div class="ui checkbox" style="margin-top: 0.4em;">
+                                <input type="checkbox" class="DDoSProtectionEnabled">
+                                <label>Enable automatic protection</label>
+                            </div>
+                            <div class="DDoSProtectionSettings" style="margin-top: 0.8em; padding-left: 1.5em;">
+                                <div class="ui small right labeled fluid input" style="margin-bottom: 0.6em;">
+                                    <input type="number" class="DDoSMaxRequests" min="1" max="1000000">
+                                    <label class="ui basic label">max requests</label>
+                                </div>
+                                <div class="ui small right labeled fluid input" style="margin-bottom: 0.6em;">
+                                    <input type="number" class="DDoSWindowSeconds" min="1" max="3600">
+                                    <label class="ui basic label">window seconds</label>
+                                </div>
+                                <div class="ui small right labeled fluid input" style="margin-bottom: 0.8em;">
+                                    <input type="number" class="DDoSBlockDurationSeconds" min="0" max="604800">
+                                    <label class="ui basic label">block seconds (0 = manual unblock)</label>
+                                </div>
+                                <div class="ui checkbox" style="margin-bottom: 0.6em;">
+                                    <input type="checkbox" class="DDoSNotifyNtfy">
+                                    <label>Notify me through ntfy.sh</label>
+                                </div>
+                                <div class="ui small fluid input" style="margin-bottom: 0.3em;">
+                                    <input type="text" class="DDoSNtfyTopic" maxlength="64" pattern="[A-Za-z0-9_-]+" placeholder="Private ntfy.sh topic">
+                                </div>
+                                <small style="opacity:0.75;">ntfy.sh topics are public. Use a long, unguessable topic name.</small>
+                            </div>
+                            <button type="button" class="ui primary compact small button saveDDoSSettingsBtn" style="margin-top:0.8em;">
+                                <i class="save icon"></i> Save DDoS protection
+                            </button>
                             <div class="ui divider"></div>
                             <!-- CAPTCHA Gating -->
                             <div class="ui checkbox" style="margin-top: 0.4em;">
@@ -793,7 +901,32 @@
                 //Sort by RootOrMatchingDomain field
                 data.sort((a,b) => (a.RootOrMatchingDomain > b.RootOrMatchingDomain) ? 1 : ((b.RootOrMatchingDomain > a.RootOrMatchingDomain) ? -1 : 0))
                 httpProxyList = data;
+                let domainGroupCounts = {};
+                data.forEach(function(endpoint) {
+                    let group = endpoint.domainGroup || endpoint.RootOrMatchingDomain;
+                    endpoint.domainGroup = group;
+                    domainGroupCounts[group] = (domainGroupCounts[group] || 0) + 1;
+                });
+                let renderedDomainGroups = new Set();
                 data.forEach(subd => {
+                    let domainGroup = subd.domainGroup || subd.RootOrMatchingDomain;
+                    let domainGroupID = encodeURIComponent(domainGroup);
+                    let isGroupedDomain = domainGroupCounts[domainGroup] > 1;
+                    if (isGroupedDomain && !renderedDomainGroups.has(domainGroup)) {
+                        renderedDomainGroups.add(domainGroup);
+                        let expanded = localStorage.getItem("httprp_domain_group_" + domainGroupID) === "true";
+                        let groupCount = domainGroupCounts[domainGroup];
+                        $("#httpProxyList").append(`<tr class="domain-group-row" data-domain-group="${domainGroupID}" data-expanded="${expanded}">
+                            <td colspan="9">
+                                <button type="button" class="domainGroupToggle" aria-expanded="${expanded}" onclick="toggleProxyDomainGroup(this);">
+                                    <i class="sitemap icon"></i>
+                                    <span>${escapeProxyListHtml(domainGroup)}</span>
+                                    <span class="domainGroupCount">${groupCount} proxy rules</span>
+                                    <i class="chevron right icon domainGroupChevron"></i>
+                                </button>
+                            </td>
+                        </tr>`);
+                    }
                     let subdData = encodeURIComponent(JSON.stringify(subd));
                     
                     //Build the upstream list
@@ -886,12 +1019,14 @@
                         authDisplay = `<i class="ui yellow key icon"></i> OAuth2`;
                     } else if (subd.AuthenticationProvider.AuthMethod == 0x4) {
                         authDisplay = `<i class="ui purple key icon"></i> Zoraxy Auth`;
+                    } else if (subd.AuthenticationProvider.AuthMethod == 0x5) {
+                        authDisplay = `<i class="ui blue address book icon"></i> Active Directory (LDAP)`;
                     } else {
                         authDisplay = `<small style="opacity: 0.3; pointer-events: none; user-select: none;">None</small>`;
                     }
                     let authDisplayEmpty = (subd.AuthenticationProvider.AuthMethod == 0x0);
                     
-                    $("#httpProxyList").append(`<tr eptuuid="${subd.RootOrMatchingDomain}" payload="${subdData}" class="subdEntry">
+                    $("#httpProxyList").append(`<tr eptuuid="${subd.RootOrMatchingDomain}" payload="${subdData}" class="subdEntry${isGroupedDomain ? " domain-group-entry" : ""}" data-domain-group="${isGroupedDomain ? domainGroupID : ""}" style="${isGroupedDomain && localStorage.getItem("httprp_domain_group_" + domainGroupID) !== "true" ? "display:none;" : ""}">
                         <td class="collapsing ignoremw" style="padding-left:0.6em;">
                             <input type="checkbox" class="uaSelect" data-host="${subd.RootOrMatchingDomain}">
                         </td>
@@ -1218,6 +1353,8 @@
                 "enableConnectSupport": enableConnectSupport,
                 "enableUpgradeForwarding": enableUpgradeForwarding,
                 "authprovider" :authProviderType,
+                "ldapRealmID": $(editor).find(".ldapRealmSelector").val() || "",
+                "ldapProxyAllowedGroup": $(editor).find(".ldapProxyAllowedGroup").val() || "",
                 "rate" :requireRateLimit,
                 "dChunkedEnc": disableChunkedTransferEncoding,
                 "forceHTTP11": forceHTTP11,
@@ -1255,6 +1392,55 @@
                 }
             }
         })
+    }
+
+    function saveProxyDDoSSettings(uuid){
+        let editor = $("#httprpEditModalWrapper");
+        let maxRequests = parseInt(editor.find(".DDoSMaxRequests").val(), 10);
+        let windowSeconds = parseInt(editor.find(".DDoSWindowSeconds").val(), 10);
+        let blockDurationSeconds = parseInt(editor.find(".DDoSBlockDurationSeconds").val(), 10);
+        let enabled = editor.find(".DDoSProtectionEnabled").is(":checked");
+        let notifyNtfy = editor.find(".DDoSNotifyNtfy").is(":checked");
+        let ntfyTopic = String(editor.find(".DDoSNtfyTopic").val() || "").trim();
+
+        if (!Number.isInteger(maxRequests) || maxRequests < 1 || maxRequests > 1000000) {
+            msgbox("Maximum requests must be between 1 and 1,000,000", false);
+            return;
+        }
+        if (!Number.isInteger(windowSeconds) || windowSeconds < 1 || windowSeconds > 3600) {
+            msgbox("Detection window must be between 1 and 3,600 seconds", false);
+            return;
+        }
+        if (!Number.isInteger(blockDurationSeconds) || blockDurationSeconds < 0 || blockDurationSeconds > 604800) {
+            msgbox("Automatic unblock delay must be between 0 and 604,800 seconds", false);
+            return;
+        }
+        if (notifyNtfy && !/^[A-Za-z0-9_-]{1,64}$/.test(ntfyTopic)) {
+            msgbox("Enter a valid ntfy.sh topic using only letters, numbers, underscores, and hyphens", false);
+            return;
+        }
+
+        $.cjax({
+            url: "/api/proxy/ddosSettings",
+            method: "POST",
+            data: {
+                ep: uuid,
+                enabled: enabled,
+                maxRequests: maxRequests,
+                windowSeconds: windowSeconds,
+                blockDurationSeconds: blockDurationSeconds,
+                notifyNtfy: notifyNtfy,
+                ntfyTopic: ntfyTopic
+            },
+            success: function(data){
+                if (data.error !== undefined) {
+                    msgbox(data.error, false, 6000);
+                } else {
+                    msgbox("DDoS protection settings saved", true);
+                    listProxyEndpoints();
+                }
+            }
+        });
     }
 
     //Generic functions for delete rp endpoints 
@@ -1504,20 +1690,51 @@
         filterProxyList();
     }
 
-     // Function to filter the proxy list
-     function filterProxyList() {
+    function escapeProxyListHtml(value) {
+        return String(value || "")
+            .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    }
+
+    function toggleProxyDomainGroup(button) {
+        let groupRow = $(button).closest(".domain-group-row");
+        let groupID = groupRow.attr("data-domain-group");
+        let expanded = groupRow.attr("data-expanded") !== "true";
+        groupRow.attr("data-expanded", expanded);
+        $(button).attr("aria-expanded", expanded);
+        $(`#httpProxyList tr.domain-group-entry[data-domain-group="${groupID}"]`).toggle(expanded);
+        localStorage.setItem("httprp_domain_group_" + groupID, expanded ? "true" : "false");
+        filterProxyList();
+    }
+
+    // Keep host rules grouped while applying both the text and tag filters.
+    function filterProxyList() {
         let searchInput = $("#searchInput").val().toLowerCase();
-        let selectedTag = $("#tagFilterDropdown").dropdown('get value');
-        $("#httpProxyList tr").each(function() {
+        let selectedTag = $("#tagFilterDropdown").dropdown("get value") || "";
+        let hasFilter = searchInput !== "" || selectedTag !== "";
+        let groupMatches = {};
+        $("#httpProxyList tr.subdEntry").each(function() {
             let host = $(this).find("td[data-label='']").text().toLowerCase();
             let tagElements = $(this).find("td[data-label='tags']");
-            let tags = tagElements.attr("payload");
-            tags = JSON.parse(decodeURIComponent(tags));
-            if ((host.includes(searchInput) || searchInput === "") && (tags.includes(selectedTag) || selectedTag === "")) {
-                $(this).show();
-            } else {
-                $(this).hide();
+            let tags = [];
+            try {
+                tags = JSON.parse(decodeURIComponent(tagElements.attr("payload") || "%5B%5D")) || [];
+            } catch (error) {
+                tags = [];
             }
+            let matches = (host.includes(searchInput) || searchInput === "") &&
+                (tags.includes(selectedTag) || selectedTag === "");
+            let groupID = $(this).attr("data-domain-group") || "";
+            let groupRow = groupID ? $(`#httpProxyList tr.domain-group-row[data-domain-group="${groupID}"]`) : $();
+            let expanded = groupRow.length === 0 || groupRow.attr("data-expanded") === "true";
+            $(this).toggle(matches && (expanded || hasFilter));
+            if (groupID && matches) {
+                groupMatches[groupID] = (groupMatches[groupID] || 0) + 1;
+            }
+        });
+        $("#httpProxyList tr.domain-group-row").each(function() {
+            let groupID = $(this).attr("data-domain-group");
+            $(this).toggle((groupMatches[groupID] || 0) > 0);
         });
     }
 
@@ -1962,13 +2179,63 @@
         case 0x4:
             editor.find(".authProviderPicker input[value='4']").prop("checked", true);
             break;
+        case 0x5:
+            editor.find(".authProviderPicker input[value='5']").prop("checked", true);
+            break;
         default:
             editor.find(".authProviderPicker input[value='0']").prop("checked", true);
             break;
         }
 
+        let selectedLDAPRealm = subd.AuthenticationProvider.LDAPRealmID || "";
+        editor.find(".ldapProxyAllowedGroup").val(subd.AuthenticationProvider.LDAPProxyAllowedGroup || "");
+        editor.find(".ldapRealmSelection").toggle(subd.AuthenticationProvider.AuthMethod === 0x5);
+        $.get("/api/auth/realms", function(realms) {
+            let selector = editor.find(".ldapRealmSelector").empty();
+            selector.append($("<option>").val("").text("Select an AD realm"));
+            if (Array.isArray(realms)) {
+                realms.filter(function(realm) { return realm.type === "ldap"; }).forEach(function(realm) {
+                    selector.append($("<option>").val(realm.id).text(realm.name));
+                });
+            }
+            if (selectedLDAPRealm && selector.find("option").filter(function() {
+                return $(this).val() === selectedLDAPRealm;
+            }).length === 0) {
+                selector.append($("<option>").val(selectedLDAPRealm).text("Unavailable realm (" + selectedLDAPRealm + ")"));
+            }
+            selector.val(selectedLDAPRealm);
+            editor.find(".ldapRealmLoadError").hide();
+            editor.find(".ldapRealmRequired").toggle(
+                editor.find(".authProviderPicker input[value='5']").is(":checked") && !selectedLDAPRealm
+            );
+        }).fail(function() {
+            editor.find(".ldapRealmLoadError").show();
+        });
+        editor.find(".ldapRealmSelector").off("change").on("change", function() {
+            let realmSelected = Boolean($(this).val());
+            editor.find(".ldapRealmRequired").toggle(
+                editor.find(".authProviderPicker input[value='5']").is(":checked") && !realmSelected
+            );
+            if (realmSelected) {
+                saveProxyInlineEdit(uuid);
+            }
+        });
+
         editor.find(".authProviderPicker input[type='radio']").off("change").on("change", function() {
+            let ldapSelected = $(this).val() === "5";
+            let realmSelected = Boolean(editor.find(".ldapRealmSelector").val());
+            editor.find(".ldapRealmSelection").toggle(ldapSelected);
+            editor.find(".ldapRealmRequired").toggle(ldapSelected && !realmSelected);
+            if (ldapSelected && !realmSelected) {
+                return;
+            }
             saveProxyInlineEdit(uuid);
+        });
+        editor.find(".ldapProxyAllowedGroup").off("change").on("change", function() {
+            if (editor.find(".authProviderPicker input[value='5']").is(":checked") &&
+                editor.find(".ldapRealmSelector").val()) {
+                saveProxyInlineEdit(uuid);
+            }
         });
 
         editor.find(".editBasicAuthCredentialsBtn").off("click").on("click", function(){
@@ -2020,6 +2287,23 @@
             saveProxyInlineEdit(uuid);
         });
         editor.find(".RateLimit").val(subd.RateLimit).on("change", rateLimitChangeEvent);
+
+        let ddosSettingsConfigured = subd.DDoSSettingsConfigured === true;
+        let ddosMaxRequests = ddosSettingsConfigured ? Number(subd.DDoSMaxRequests) : 1200;
+        let ddosWindowSeconds = ddosSettingsConfigured ? Number(subd.DDoSWindowSeconds) : 60;
+        let ddosBlockDurationSeconds = ddosSettingsConfigured ? Number(subd.DDoSBlockDurationSeconds) : 600;
+        if (!Number.isInteger(ddosMaxRequests) || ddosMaxRequests < 1 || ddosMaxRequests > 1000000) ddosMaxRequests = 1200;
+        if (!Number.isInteger(ddosWindowSeconds) || ddosWindowSeconds < 1 || ddosWindowSeconds > 3600) ddosWindowSeconds = 60;
+        if (!Number.isInteger(ddosBlockDurationSeconds) || ddosBlockDurationSeconds < 0 || ddosBlockDurationSeconds > 604800) ddosBlockDurationSeconds = 600;
+        editor.find(".DDoSProtectionEnabled").prop("checked", subd.DDoSProtectionEnabled === true);
+        editor.find(".DDoSMaxRequests").val(ddosMaxRequests);
+        editor.find(".DDoSWindowSeconds").val(ddosWindowSeconds);
+        editor.find(".DDoSBlockDurationSeconds").val(ddosBlockDurationSeconds);
+        editor.find(".DDoSNotifyNtfy").prop("checked", subd.DDoSNotifyNtfy === true);
+        editor.find(".DDoSNtfyTopic").val(subd.DDoSNtfyTopic || "");
+        editor.find(".saveDDoSSettingsBtn").off("click").on("click", function() {
+            saveProxyDDoSSettings(uuid);
+        });
 
         // CAPTCHA Gating
         if (subd.RequireCaptcha) {

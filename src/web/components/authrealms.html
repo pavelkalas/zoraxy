@@ -1,0 +1,441 @@
+<div class="standardContainer">
+    <h2>Realms</h2>
+    <p>The built-in <b>Local account</b> realm is used for Zoraxy's local accounts. Add directory realms here, then select them on the login page or for individual HTTP proxy endpoints.</p>
+    <div class="ui info message">
+        <h3 class="ui header">Default sign-in realm</h3>
+        <p>This realm is preselected on the login page. Users can still choose another available realm when signing in.</p>
+        <div class="ui form">
+            <div class="field">
+                <label for="defaultLoginRealm">Login page default</label>
+                <select id="defaultLoginRealm" style="display:block;width:100%;max-width:28em;min-height:2.7em;padding:0.6em 1em;border:1px solid rgba(34,36,38,.15);border-radius:.28571429rem;background:#fff;color:rgba(0,0,0,.87);">
+                    <option value="local">Local account</option>
+                </select>
+            </div>
+            <button id="saveDefaultLoginRealm" class="ui primary button">Save default</button>
+            <small id="defaultLoginRealmStatus"></small>
+        </div>
+    </div>
+    <div class="ui divider"></div>
+    <div class="tableScrollWrapper">
+        <table class="ui very compact basic unstackable celled table">
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>LDAP server</th>
+                    <th>Allowed group</th>
+                    <th style="width:15em; text-align:right;">Actions</th>
+                </tr>
+            </thead>
+            <tbody id="authRealmsTableBody">
+                <tr><td colspan="4"><small>Loading realms...</small></td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div id="authRealmSyncPanel" class="ui segment" style="display:none;">
+        <h3 id="authRealmSyncTitle" class="ui header">Sync users</h3>
+        <p>Sync reads eligible, enabled directory accounts. It never grants permissions. Link an account to preserve its Zoraxy profile, or create a new account that starts with no access.</p>
+        <div class="tableScrollWrapper">
+            <table class="ui very compact basic unstackable celled table">
+                <thead>
+                    <tr>
+                        <th>Directory account</th>
+                        <th>Email</th>
+                        <th>Current link</th>
+                        <th>Link to existing Zoraxy account</th>
+                        <th>New Zoraxy username</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody id="authRealmSyncUsersBody">
+                    <tr><td colspan="6"><small>Loading directory users...</small></td></tr>
+                </tbody>
+            </table>
+        </div>
+        <button id="closeAuthRealmSync" class="ui basic button">Close</button>
+    </div>
+
+    <div class="ui divider"></div>
+    <h4 id="authRealmFormTitle">Add directory realm</h4>
+    <div id="authRealmForm" class="ui form">
+        <input id="authRealmID" type="hidden">
+        <div class="two fields">
+            <div class="field">
+                <label>Realm name</label>
+                <input id="authRealmName" type="text" placeholder="Local directory">
+            </div>
+            <div class="field">
+                <label>LDAP server URL</label>
+                <input id="authRealmServerURL" type="text" placeholder="ldaps://dc.example.com:636">
+                <small>Use LDAPS or ldap:// with StartTLS. Plaintext LDAP requires the explicit opt-in below.</small>
+            </div>
+        </div>
+        <div class="two fields">
+            <div class="field">
+                <label>Base DN</label>
+                <input id="authRealmBaseDN" type="text" placeholder="DC=example,DC=com">
+            </div>
+            <div class="field">
+                <label>Allowed AD group</label>
+                <input id="authRealmAllowedGroup" type="text" placeholder="Users">
+                <small>Leave blank to allow users in the AD Users container. A custom value requires direct group membership.</small>
+            </div>
+        </div>
+        <div class="two fields">
+            <div class="field">
+                <label>Service account DN (optional)</label>
+                <input id="authRealmBindDN" type="text" placeholder="CN=zoraxy,OU=Service Accounts,DC=example,DC=com">
+            </div>
+            <div class="field">
+                <label>Service account password</label>
+                <input id="authRealmBindPassword" type="password" autocomplete="new-password" placeholder="Leave blank to keep saved password">
+                <small id="authRealmPasswordStatus"></small>
+            </div>
+        </div>
+        <div class="field">
+            <label>User search filter</label>
+            <input id="authRealmUserFilter" type="text" placeholder="(&(objectCategory=person)(objectClass=user)(sAMAccountName=%s))">
+            <small>Include exactly one <code>%s</code> for the escaped directory username.</small>
+        </div>
+        <div class="grouped fields">
+            <div class="field">
+                <div class="ui checkbox">
+                    <input id="authRealmStartTLS" type="checkbox">
+                    <label for="authRealmStartTLS">Use StartTLS for ldap:// connections</label>
+                </div>
+            </div>
+            <div class="field">
+                <div class="ui checkbox">
+                    <input id="authRealmAllowInsecure" type="checkbox">
+                    <label for="authRealmAllowInsecure">Allow plaintext LDAP without StartTLS (not recommended)</label>
+                </div>
+            </div>
+            <div class="field">
+                <div class="ui checkbox">
+                    <input id="authRealmDebug" type="checkbox">
+                    <label for="authRealmDebug">Enable LDAP authentication debug logging</label>
+                </div>
+                <small>Logs may include usernames, DNs and errors, never passwords or authentication headers.</small>
+            </div>
+        </div>
+        <div id="authRealmPlaintextWarning" class="ui yellow message" style="display:none;">
+            Directory usernames and passwords will travel unencrypted between Zoraxy and the LDAP server.
+        </div>
+        <button id="saveAuthRealm" class="ui primary button"><i class="save icon"></i> Save realm</button>
+        <button id="cancelAuthRealmEdit" class="ui basic button" style="display:none;">Cancel</button>
+    </div>
+</div>
+
+<script>
+    const defaultRealmUserFilter = "(&(objectCategory=person)(objectClass=user)(sAMAccountName=%s))";
+
+    function escapeRealmHtml(value) {
+        return String(value || "")
+            .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    }
+
+    function loadAuthRealms() {
+        $.get("/api/realms/list", function(realms) {
+            if (!Array.isArray(realms)) {
+                $("#authRealmsTableBody").html('<tr><td colspan="4">Unable to load realms</td></tr>');
+                return;
+            }
+            renderAuthRealms(realms);
+        }).fail(function() {
+            $("#authRealmsTableBody").html('<tr><td colspan="4">You do not have permission to manage realms, or loading failed.</td></tr>');
+        });
+    }
+
+    function loadDefaultLoginRealmOptions() {
+        $("#defaultLoginRealmStatus").text("Loading realms...");
+        $.get("/api/auth/realms", function(realms) {
+            if (!Array.isArray(realms)) {
+                $("#defaultLoginRealmStatus").text("Unable to load realms.");
+                return;
+            }
+            const selector = $("#defaultLoginRealm").empty();
+            realms.forEach(function(realm) {
+                selector.append($("<option>").val(realm.id).text(realm.name));
+            });
+            const defaultRealm = realms.find(function(realm) { return realm.isDefault; }) ||
+                realms.find(function(realm) { return realm.id === "local"; });
+            selector.val(defaultRealm ? defaultRealm.id : "local");
+            $("#defaultLoginRealmStatus").text("Current default: " + (defaultRealm ? defaultRealm.name : "Local account"));
+        }).fail(function() {
+            $("#defaultLoginRealmStatus").text("Unable to load realms. Check your Realms permission.");
+        });
+    }
+
+    function saveDefaultLoginRealm() {
+        const saveButton = $("#saveDefaultLoginRealm").prop("disabled", true);
+        $.cjax({
+            url: "/api/realms/default",
+            method: "POST",
+            data: { realmID: $("#defaultLoginRealm").val() || "local" },
+            success: function(result) {
+                if (result.error !== undefined) {
+                    msgbox(escapeRealmHtml(result.error), false);
+                    saveButton.prop("disabled", false);
+                    return;
+                }
+                msgbox("Default sign-in realm saved", true);
+                loadDefaultLoginRealmOptions();
+                saveButton.prop("disabled", false);
+            },
+            error: function(xhr) {
+                const error = xhr.responseJSON && xhr.responseJSON.error;
+                msgbox(escapeRealmHtml(error || "Unable to save the default sign-in realm"), false);
+                saveButton.prop("disabled", false);
+            }
+        });
+    }
+
+    function renderAuthRealms(realms) {
+        const body = $("#authRealmsTableBody").empty();
+        if (realms.length === 0) {
+            body.html('<tr><td colspan="4">No directory realms configured.</td></tr>');
+            return;
+        }
+        realms.forEach(function(realm) {
+            const group = realm.ldapAllowedGroup || "Users";
+            body.append('<tr data-id="' + escapeRealmHtml(realm.id) + '">' +
+                '<td>' + escapeRealmHtml(realm.name) + '</td>' +
+                '<td>' + escapeRealmHtml(realm.ldapServerURL) + '</td>' +
+                '<td>' + escapeRealmHtml(group) + '</td>' +
+                '<td style="text-align:right; white-space:nowrap;">' +
+                    '<button class="ui mini basic button syncAuthRealmUsers"><i class="users icon"></i> Sync users</button> ' +
+                    '<button class="ui mini basic button editAuthRealm"><i class="edit icon"></i></button>' +
+                    '<button class="ui mini basic red button deleteAuthRealm"><i class="trash icon"></i></button>' +
+                '</td></tr>');
+            const row = body.children().last();
+            row.find(".editAuthRealm").on("click", function() { editAuthRealm(realm); });
+            row.find(".syncAuthRealmUsers").on("click", function() { syncAuthRealmUsers(realm); });
+            row.find(".deleteAuthRealm").on("click", function() { deleteAuthRealm(realm); });
+        });
+    }
+
+    function syncAuthRealmUsers(realm) {
+        $("#authRealmSyncPanel").show();
+        $("#authRealmSyncTitle").text("Users in " + realm.name);
+        $("#authRealmSyncUsersBody").html('<tr><td colspan="6"><small>Loading directory users...</small></td></tr>');
+        $.get("/api/realms/users", { realmID: realm.id }, function(response) {
+            if (response.error !== undefined || !Array.isArray(response.users) || !Array.isArray(response.localAccounts)) {
+                $("#authRealmSyncUsersBody").html('<tr><td colspan="6">Unable to load directory users.</td></tr>');
+                return;
+            }
+            renderAuthRealmDirectoryUsers(realm, response);
+        }).fail(function(xhr) {
+            const error = xhr.responseJSON && xhr.responseJSON.error;
+            $("#authRealmSyncUsersBody").html('<tr><td colspan="6">' +
+                escapeRealmHtml(error || "Sync failed. Check the realm connection and your Users permission.") +
+                '</td></tr>');
+        });
+    }
+
+    function renderAuthRealmDirectoryUsers(realm, response) {
+        const body = $("#authRealmSyncUsersBody").empty();
+        if (response.users.length === 0) {
+            body.html('<tr><td colspan="6">No enabled users matched this realm and its allowed group.</td></tr>');
+            return;
+        }
+        response.users.forEach(function(directoryUser) {
+            const row = $("<tr>").data("directoryUser", directoryUser);
+            row.append($("<td>").append(
+                $("<b>").text(directoryUser.displayName || directoryUser.username),
+                $("<br>"),
+                $("<small>").text(directoryUser.username)
+            ));
+            row.append($("<td>").text(directoryUser.email || "-"));
+            row.append($("<td>").text(directoryUser.linkedLocalUsername || "Not linked"));
+
+            const localAccount = $("<select>").addClass("realmLocalAccount ui dropdown")
+                .append($("<option>").val("").text("Create new (pending)"));
+            response.localAccounts.forEach(function(account) {
+                const option = $("<option>").val(account.username)
+                    .text(account.username + " (" + account.role + ")")
+                    .attr("data-role", account.role);
+                if (directoryUser.linkedLocalUsername === account.username) {
+                    option.prop("selected", true);
+                }
+                localAccount.append(option);
+            });
+            row.append($("<td>").append(localAccount));
+            const newUsername = $("<input>").addClass("realmNewUsername").attr("type", "text")
+                .val(directoryUser.username);
+            newUsername.prop("disabled", Boolean(localAccount.val()));
+            row.append($("<td>").append(newUsername));
+
+            const applyButton = $("<button>").addClass("ui mini primary button applyRealmUser")
+                .text("Apply");
+            row.append($("<td>").append(applyButton));
+            localAccount.on("change", function() {
+                newUsername.prop("disabled", Boolean($(this).val()));
+            });
+            applyButton.on("click", function() {
+                applyDirectoryUser(realm, row);
+            });
+            body.append(row);
+        });
+    }
+
+    function applyDirectoryUser(realm, row) {
+        const directoryUser = row.data("directoryUser");
+        const localUsername = row.find(".realmLocalAccount").val();
+        let endpoint;
+        let data;
+        if (localUsername) {
+            const selectedOption = row.find(".realmLocalAccount option:selected");
+            const role = selectedOption.attr("data-role") || "";
+            let confirmation = "Link \"" + directoryUser.username + "\" to Zoraxy account \"" + localUsername +
+                "\"? It will inherit that account's existing profile and permissions.";
+            if (role === "admin") {
+                confirmation = "WARNING: this will grant the directory user administrator access to Zoraxy. Continue?";
+            }
+            if (!confirm(confirmation)) return;
+            endpoint = "/api/realms/linkUser";
+            data = {
+                realmID: realm.id,
+                directoryUsername: directoryUser.username,
+                objectGUID: directoryUser.objectGUID,
+                localUsername: localUsername
+            };
+        } else {
+            const newLocalUsername = row.find(".realmNewUsername").val().trim();
+            if (!newLocalUsername) {
+                msgbox("Enter a Zoraxy username for the new account", false);
+                return;
+            }
+            if (!confirm('Create Zoraxy account "' + newLocalUsername +
+                '" for this directory user? It will have no permissions or proxy access until an administrator assigns them.')) {
+                return;
+            }
+            endpoint = "/api/realms/provisionUser";
+            data = {
+                realmID: realm.id,
+                directoryUsername: directoryUser.username,
+                objectGUID: directoryUser.objectGUID,
+                localUsername: newLocalUsername
+            };
+        }
+
+        row.find(".applyRealmUser").prop("disabled", true);
+        $.cjax({
+            url: endpoint,
+            method: "POST",
+            data: data,
+            success: function(result) {
+                if (result.error !== undefined) {
+                    msgbox(escapeRealmHtml(result.error), false, 6000);
+                    row.find(".applyRealmUser").prop("disabled", false);
+                    return;
+                }
+                msgbox(localUsername ? "Directory account linked" : "Pending directory account created", true);
+                syncAuthRealmUsers(realm);
+            },
+            error: function(xhr) {
+                const error = xhr.responseJSON && xhr.responseJSON.error;
+                msgbox(escapeRealmHtml(error || "Unable to update the directory account"), false, 6000);
+                row.find(".applyRealmUser").prop("disabled", false);
+            }
+        });
+    }
+
+    function editAuthRealm(realm) {
+        $("#authRealmID").val(realm.id);
+        $("#authRealmName").val(realm.name);
+        $("#authRealmServerURL").val(realm.ldapServerURL);
+        $("#authRealmBaseDN").val(realm.ldapBaseDN);
+        $("#authRealmAllowedGroup").val(realm.ldapAllowedGroup || "");
+        $("#authRealmBindDN").val(realm.ldapBindDN);
+        $("#authRealmBindPassword").val("");
+        $("#authRealmUserFilter").val(realm.ldapUserFilter || defaultRealmUserFilter);
+        $("#authRealmStartTLS").prop("checked", realm.ldapStartTLS);
+        $("#authRealmAllowInsecure").prop("checked", realm.ldapAllowInsecure);
+        $("#authRealmDebug").prop("checked", realm.ldapDebug);
+        $("#authRealmPasswordStatus").text(realm.hasBindPassword ? "Saved password is set." : "");
+        $("#authRealmFormTitle").text("Edit directory realm");
+        $("#cancelAuthRealmEdit").show();
+        $(".ui.checkbox").checkbox();
+        updateRealmPlaintextWarning();
+    }
+
+    function clearAuthRealmForm() {
+        $("#authRealmForm input[type='text'], #authRealmForm input[type='password'], #authRealmID").val("");
+        $("#authRealmUserFilter").val(defaultRealmUserFilter);
+        $("#authRealmStartTLS, #authRealmAllowInsecure, #authRealmDebug").prop("checked", false);
+        $("#authRealmPasswordStatus").text("");
+        $("#authRealmFormTitle").text("Add directory realm");
+        $("#cancelAuthRealmEdit").hide();
+        updateRealmPlaintextWarning();
+    }
+
+    function saveAuthRealm() {
+        $.cjax({
+            url: "/api/realms/save",
+            method: "POST",
+            data: {
+                id: $("#authRealmID").val(),
+                name: $("#authRealmName").val().trim(),
+                ldapServerURL: $("#authRealmServerURL").val().trim(),
+                ldapBaseDN: $("#authRealmBaseDN").val().trim(),
+                ldapAllowedGroup: $("#authRealmAllowedGroup").val().trim(),
+                ldapBindDN: $("#authRealmBindDN").val().trim(),
+                ldapBindPassword: $("#authRealmBindPassword").val(),
+                ldapUserFilter: $("#authRealmUserFilter").val().trim(),
+                ldapStartTLS: $("#authRealmStartTLS").is(":checked"),
+                ldapAllowInsecure: $("#authRealmAllowInsecure").is(":checked"),
+                ldapDebug: $("#authRealmDebug").is(":checked")
+            },
+            success: function(data) {
+                if (data.error !== undefined) {
+                    msgbox(escapeRealmHtml(data.error), false);
+                    return;
+                }
+                msgbox("Realm saved", true);
+                clearAuthRealmForm();
+                loadAuthRealms();
+                loadDefaultLoginRealmOptions();
+            }
+        });
+    }
+
+    function deleteAuthRealm(realm) {
+        if (!confirm('Delete realm "' + realm.name + '"?')) return;
+        $.cjax({
+            url: "/api/realms/delete",
+            method: "POST",
+            data: { id: realm.id },
+            success: function(data) {
+                if (data.error !== undefined) {
+                    msgbox(escapeRealmHtml(data.error), false);
+                    return;
+                }
+                msgbox("Realm deleted", true);
+                loadAuthRealms();
+                loadDefaultLoginRealmOptions();
+            }
+        });
+    }
+
+    function updateRealmPlaintextWarning() {
+        const insecure = $("#authRealmAllowInsecure").is(":checked");
+        $("#authRealmPlaintextWarning").toggle(insecure);
+    }
+
+    $("#saveAuthRealm").on("click", saveAuthRealm);
+    $("#saveDefaultLoginRealm").on("click", saveDefaultLoginRealm);
+    $("#cancelAuthRealmEdit").on("click", clearAuthRealmForm);
+    $("#closeAuthRealmSync").on("click", function() { $("#authRealmSyncPanel").hide(); });
+    $("#authRealmStartTLS").on("change", function() {
+        if ($(this).is(":checked")) $("#authRealmAllowInsecure").prop("checked", false);
+        updateRealmPlaintextWarning();
+    });
+    $("#authRealmAllowInsecure").on("change", function() {
+        if ($(this).is(":checked")) $("#authRealmStartTLS").prop("checked", false);
+        updateRealmPlaintextWarning();
+    });
+    $(".ui.checkbox").checkbox();
+    loadAuthRealms();
+    loadDefaultLoginRealmOptions();
+</script>

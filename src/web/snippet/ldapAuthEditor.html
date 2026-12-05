@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html>
+    <head>
+        <meta charset="utf-8">
+        <meta name="zoraxy.csrf.Token" content="{{.csrfToken}}">
+        <link rel="stylesheet" href="../script/semantic/semantic.min.css">
+        <script src="../script/jquery-3.6.0.min.js"></script>
+        <script src="../script/semantic/semantic.min.js"></script>
+        <script src="../script/utils.js"></script>
+    </head>
+    <body>
+        <link rel="stylesheet" href="../darktheme.css">
+        <script src="../script/darktheme.js"></script>
+        <br>
+        <div class="ui container">
+            <h3 class="ui header">Active Directory (LDAP) Settings</h3>
+            <div class="ui form">
+                <div class="field">
+                    <label>LDAP server URL</label>
+                    <input id="ldapServerURL" type="text" placeholder="ldaps://dc.example.com:636">
+                    <small>Use LDAPS or ldap:// with StartTLS. Plaintext LDAP is available only with an explicit opt-in below.</small>
+                </div>
+                <div class="field">
+                    <label>Base DN</label>
+                    <input id="ldapBaseDN" type="text" placeholder="DC=example,DC=com">
+                </div>
+                <div class="two fields">
+                    <div class="field">
+                        <label>Service account DN (optional)</label>
+                        <input id="ldapBindDN" type="text" placeholder="CN=zoraxy,OU=Service Accounts,DC=example,DC=com">
+                    </div>
+                    <div class="field">
+                        <label>Service account password</label>
+                        <input id="ldapBindPassword" type="password" autocomplete="new-password" placeholder="Leave blank to keep the saved password">
+                    </div>
+                </div>
+                <small>Changing the service account DN keeps the saved password unless you enter a replacement.</small>
+                <div class="field">
+                    <label>User search filter</label>
+                    <input id="ldapUserFilter" type="text" placeholder="(&(objectCategory=person)(objectClass=user)(sAMAccountName=%s))">
+                    <small>Include exactly one <code>%s</code> where the escaped login name should be inserted.</small>
+                </div>
+                <div class="field">
+                    <label>Allowed AD group</label>
+                    <input id="ldapAllowedGroup" type="text" placeholder="Users">
+                    <small>Leave blank to allow users in the AD Users container. A custom value requires direct group membership.</small>
+                </div>
+                <div class="field">
+                    <div class="ui checkbox">
+                        <input id="ldapStartTLS" type="checkbox">
+                        <label for="ldapStartTLS">Use StartTLS for ldap:// connections</label>
+                    </div>
+                </div>
+                <div class="field">
+                    <div class="ui checkbox">
+                        <input id="ldapAllowInsecure" type="checkbox">
+                        <label for="ldapAllowInsecure">Allow plaintext LDAP without StartTLS (not recommended)</label>
+                    </div>
+                    <div id="ldapInsecureWarning" class="ui yellow message" style="display: none;">
+                        The directory username and password will be sent unencrypted between Zoraxy and the LDAP server. Use this only on a trusted, isolated network.
+                    </div>
+                </div>
+                <div class="field">
+                    <div class="ui checkbox">
+                        <input id="ldapDebug" type="checkbox">
+                        <label for="ldapDebug">Enable LDAP authentication debug logging</label>
+                    </div>
+                    <div class="ui yellow message">
+                        Debug logs may contain directory usernames, DNs, server details, and authentication errors. Passwords and authentication headers are never logged.
+                    </div>
+                </div>
+                <div class="ui info message">
+                    Users sign in with their directory username and password using the browser's Basic Authentication prompt. Configure HTTPS on the proxy to protect those credentials in transit.
+                </div>
+                <button id="saveLDAPSettings" class="ui primary button"><i class="save icon"></i> Save LDAP Settings</button>
+                <span id="ldapPasswordStatus"></span>
+            </div>
+        </div>
+        <script>
+            const defaultLDAPFilter = "(&(objectCategory=person)(objectClass=user)(sAMAccountName=%s))";
+            let endpoint = "";
+
+            function loadLDAPSettings() {
+                $.ajax({
+                    url: "/api/proxy/auth/ldap",
+                    method: "GET",
+                    data: { ep: endpoint },
+                    success: function(data) {
+                        if (data.error !== undefined) {
+                            msgbox(data.error, false);
+                            return;
+                        }
+                        $("#ldapServerURL").val(data.ldapServerURL || "");
+                        $("#ldapBaseDN").val(data.ldapBaseDN || "");
+                        $("#ldapBindDN").val(data.ldapBindDN || "");
+                        $("#ldapUserFilter").val(data.ldapUserFilter || defaultLDAPFilter);
+                        $("#ldapAllowedGroup").val(data.ldapAllowedGroup || "");
+                        $("#ldapStartTLS").prop("checked", data.ldapStartTLS || false);
+                        $("#ldapAllowInsecure").prop("checked", data.ldapAllowInsecure || false);
+                        $("#ldapDebug").prop("checked", data.ldapDebug || false);
+                        $("#ldapInsecureWarning").toggle(data.ldapAllowInsecure || false);
+                        $("#ldapPasswordStatus").text(data.hasBindPassword ? "Saved password is set." : "");
+                        $(".ui.checkbox").checkbox();
+                    },
+                    error: function() {
+                        msgbox("Unable to load LDAP settings", false);
+                    }
+                });
+            }
+
+            function saveLDAPSettings() {
+                $.cjax({
+                    url: "/api/proxy/auth/ldap",
+                    method: "POST",
+                    data: {
+                        ep: endpoint,
+                        ldapServerURL: $("#ldapServerURL").val().trim(),
+                        ldapStartTLS: $("#ldapStartTLS").is(":checked"),
+                        ldapAllowInsecure: $("#ldapAllowInsecure").is(":checked"),
+                        ldapDebug: $("#ldapDebug").is(":checked"),
+                        ldapBaseDN: $("#ldapBaseDN").val().trim(),
+                        ldapBindDN: $("#ldapBindDN").val().trim(),
+                        ldapBindPassword: $("#ldapBindPassword").val(),
+                        ldapUserFilter: $("#ldapUserFilter").val().trim(),
+                        ldapAllowedGroup: $("#ldapAllowedGroup").val().trim()
+                    },
+                    success: function(data) {
+                        if (data.error !== undefined) {
+                            msgbox(data.error, false);
+                            return;
+                        }
+                        $("#ldapBindPassword").val("");
+                        $("#ldapPasswordStatus").text($("#ldapBindDN").val().trim() ? "Settings saved. Leave the password blank to keep it." : "");
+                        msgbox("LDAP settings saved", true);
+                    }
+                });
+            }
+
+            if (window.location.hash.length > 1) {
+                try {
+                    const payload = JSON.parse(decodeURIComponent(window.location.hash.substring(1)));
+                    endpoint = payload.ep;
+                    loadLDAPSettings();
+                } catch (ex) {
+                    msgbox("Unable to load endpoint data", false);
+                }
+            }
+            $("#ldapStartTLS").on("change", function() {
+                if ($(this).is(":checked")) {
+                    $("#ldapAllowInsecure").prop("checked", false);
+                    $("#ldapInsecureWarning").hide();
+                }
+            });
+            $("#ldapAllowInsecure").on("change", function() {
+                const allowInsecure = $(this).is(":checked");
+                if (allowInsecure) {
+                    $("#ldapStartTLS").prop("checked", false);
+                }
+                $("#ldapInsecureWarning").toggle(allowInsecure);
+            });
+            $("#saveLDAPSettings").on("click", saveLDAPSettings);
+        </script>
+    </body>
+</html>

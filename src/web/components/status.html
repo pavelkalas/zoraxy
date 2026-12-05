@@ -105,21 +105,22 @@
         color: var(--text_color);
     }
 
-    /* Top row: flow diagram (left) + stacked network in/out (right) */
+    /* Full-width traffic diagram with network-interface charts below */
     #status .statusTopRow{
         display: flex;
+        flex-direction: column;
         gap: 1em;
-        align-items: stretch;
     }
 
     #status .statusFlowCol{
-        flex: 1 1 62%;
+        width: 100%;
         min-width: 0;
     }
 
     #status .statusFlowCol #trafficFlowDiagramWrapper{
-        height: 100%;
-        min-height: 480px;
+        height: calc(100vh - 150px);
+        min-height: 700px;
+        max-height: 980px;
     }
 
     #status .statusFlowCol #trafficFlowDiagram{
@@ -131,24 +132,21 @@
     }
 
     #status .statusNetCol{
-        flex: 1 1 38%;
-        min-width: 0;
-        display: flex;
-        flex-direction: column;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 1em;
     }
 
     #status .statusNetCol .dashboard-card{
-        flex: 1;
         display: flex;
         flex-direction: column;
-        min-height: 0;
+        min-height: 260px;
     }
 
     #status .statusNetCol .realtimeChartWrapper{
         flex: 1;
         height: auto;
-        min-height: 150px;
+        min-height: 180px;
     }
 
     /* Realtime network card header (icon badge + title + value) */
@@ -192,24 +190,17 @@
     }
 
     @media screen and (max-width: 768px){
-        #status .statusTopRow{
-            flex-direction: column;
-        }
-
-        #status .statusFlowCol{
-            flex: none;
-        }
-
         #status .statusFlowCol #trafficFlowDiagramWrapper{
-            height: 420px;
+            height: 760px;
+            min-height: 640px;
         }
 
         #status .statusNetCol{
-            flex: none;
+            grid-template-columns: minmax(0, 1fr);
         }
 
         #status .statusNetCol .realtimeChartWrapper{
-            height: 180px;
+            height: 200px;
         }
     }
 
@@ -373,7 +364,387 @@
         color: var(--text_color);
         margin-top: 0.15em;
     }
+
+    #status .dashboardWelcome{
+        padding-top: 1.2em;
+        padding-bottom: 0.8em;
+    }
+
+    #status .dashboardWelcomeHeader{
+        margin-bottom: 1em;
+    }
+
+    #status .dashboardEyebrow{
+        color: var(--theme_background);
+        font-size: 0.75em;
+        font-weight: 800;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+    }
+
+    #status .dashboardWelcomeHeader h1{
+        margin: 0.2em 0;
+        color: var(--text_color);
+        font-size: clamp(1.7rem, 3vw, 2.35rem);
+    }
+
+    #status .dashboardWelcomeHeader p{
+        margin: 0;
+        color: var(--text_color_secondary);
+    }
+
+    #status .dashboardQuickActions{
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(205px, 1fr));
+        gap: 0.8em;
+    }
+
+    #status .dashboardActionTile{
+        display: flex;
+        align-items: flex-start;
+        gap: 0.85em;
+        min-height: 108px;
+        padding: 1em;
+        border: 1px solid var(--divider_color);
+        border-radius: 1em;
+        background: var(--theme_bg_primary);
+        color: var(--text_color);
+        text-align: left;
+        cursor: pointer;
+        transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+    }
+
+    #status .dashboardActionTile[hidden]{
+        display: none !important;
+    }
+
+    #status .dashboardActionTile:hover,
+    #status .dashboardActionTile:focus-visible{
+        border-color: var(--theme_background);
+        box-shadow: 0 10px 24px rgba(34, 55, 85, 0.12);
+        transform: translateY(-2px);
+        outline: none;
+    }
+
+    #status .dashboardActionIcon{
+        display: grid;
+        flex: 0 0 2.65em;
+        width: 2.65em;
+        height: 2.65em;
+        place-items: center;
+        border-radius: 0.8em;
+        background: rgba(59, 130, 246, 0.12);
+        color: #3b82f6;
+        font-size: 1.05em;
+    }
+
+    #status .dashboardActionCopy{
+        flex: 1;
+        min-width: 0;
+    }
+
+    #status .dashboardActionTitle{
+        display: block;
+        margin: 0.1em 0 0.3em;
+        font-weight: 750;
+        line-height: 1.25;
+    }
+
+    #status .dashboardActionDescription{
+        display: block;
+        color: var(--text_color_secondary);
+        font-size: 0.86em;
+        line-height: 1.4;
+    }
+
+    #status .dashboardActionArrow{
+        align-self: center;
+        margin: 0;
+        color: var(--text_color_secondary);
+    }
+
+    #status .dashboardTrafficControls{
+        padding-top: 0.35em;
+        padding-bottom: 0.9em;
+    }
+
+    #status .dashboardTrafficControls[hidden],
+    #status .trafficModeActions [hidden]{
+        display: none !important;
+    }
+
+    #status .trafficModeCard{
+        display: flex;
+        align-items: center;
+        gap: 1em;
+        padding: 1.15em;
+        border: 1px solid rgba(33, 186, 69, 0.25);
+        border-left: 5px solid #21ba45;
+        border-radius: 1em;
+        background: linear-gradient(110deg, rgba(33, 186, 69, 0.09), var(--theme_bg_primary) 62%);
+        box-shadow: 0 8px 24px rgba(34, 55, 85, 0.07);
+    }
+
+    #status .trafficModeCard.is-active{
+        border-color: rgba(219, 40, 40, 0.3);
+        border-left-color: #db2828;
+        background: linear-gradient(110deg, rgba(219, 40, 40, 0.13), var(--theme_bg_primary) 68%);
+    }
+
+    #status .trafficModeIcon{
+        display: grid;
+        flex: 0 0 3.2em;
+        width: 3.2em;
+        height: 3.2em;
+        place-items: center;
+        border-radius: 1em;
+        background: rgba(33, 186, 69, 0.13);
+        color: #159447;
+        font-size: 1.2em;
+    }
+
+    #status .trafficModeCard.is-active .trafficModeIcon{
+        background: rgba(219, 40, 40, 0.13);
+        color: #db2828;
+    }
+
+    #status .trafficModeCopy{
+        flex: 1;
+        min-width: 0;
+    }
+
+    #status .trafficModeBadge{
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35em;
+        color: #16803d;
+        font-size: 0.72em;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+    }
+
+    #status .trafficModeCard.is-active .trafficModeBadge{
+        color: #bf2020;
+    }
+
+    #status .trafficModeTitle{
+        margin: 0.25em 0;
+        color: var(--text_color);
+        font-size: 1.2em;
+        font-weight: 750;
+    }
+
+    #status .trafficModeDescription{
+        margin: 0;
+        color: var(--text_color_secondary);
+        line-height: 1.45;
+    }
+
+    #status .trafficTargetSummary{
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4em;
+        margin-top: 0.65em;
+    }
+
+    #status .trafficTargetChip{
+        padding: 0.3em 0.6em;
+        border: 1px solid rgba(219, 40, 40, 0.2);
+        border-radius: 999px;
+        background: rgba(219, 40, 40, 0.08);
+        color: var(--text_color);
+        font-size: 0.8em;
+    }
+
+    #status .trafficModeActions{
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 0.5em;
+    }
+
+    #status .trafficTargetToolbar{
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.6em;
+        margin-bottom: 0.75em;
+    }
+
+    #status .trafficTargetList{
+        display: grid;
+        gap: 0.45em;
+        max-height: 45vh;
+        overflow: auto;
+    }
+
+    #status .trafficTargetOption{
+        display: flex;
+        align-items: center;
+        gap: 0.7em;
+        padding: 0.7em 0.8em;
+        border: 1px solid var(--divider_color);
+        border-radius: 0.7em;
+        color: var(--text_color);
+        cursor: pointer;
+    }
+
+    #status .trafficTargetOption:hover{
+        border-color: var(--theme_background);
+        background: var(--theme_bg_secondary);
+    }
+
+    #status .trafficTargetOption input{
+        width: 1.15em;
+        height: 1.15em;
+        accent-color: #db2828;
+    }
+
+    #status .trafficTargetOptionName{
+        flex: 1;
+        overflow-wrap: anywhere;
+    }
+
+    #status .trafficTargetState{
+        color: var(--text_color_secondary);
+        font-size: 0.8em;
+    }
+
+    body.darkTheme #status .dashboardActionTile{
+        background: var(--theme_bg_secondary);
+    }
+
+    body.darkTheme #status .trafficModeCard{
+        background: linear-gradient(110deg, rgba(33, 186, 69, 0.12), var(--theme_bg_secondary) 68%);
+    }
+
+    body.darkTheme #status .trafficModeCard.is-active{
+        background: linear-gradient(110deg, rgba(219, 40, 40, 0.17), var(--theme_bg_secondary) 70%);
+    }
+
+    @media screen and (max-width: 768px){
+        #status .trafficModeCard{
+            align-items: flex-start;
+            flex-wrap: wrap;
+        }
+
+        #status .trafficModeActions{
+            width: 100%;
+            justify-content: stretch;
+        }
+
+        #status .trafficModeActions .button{
+            flex: 1;
+        }
+    }
 </style>
+
+<!-- Quick actions and traffic protection are intentionally above the metrics dashboard. -->
+<div class="standardContainer dashboardWelcome">
+    <div class="dashboardWelcomeHeader">
+        <span class="dashboardEyebrow">Zoraxy control center</span>
+        <h1>What would you like to do?</h1>
+        <p>Jump straight to common proxy and traffic-management tasks.</p>
+    </div>
+    <div class="dashboardQuickActions">
+        <button type="button" class="dashboardActionTile" data-dashboard-permission="rules" onclick="openDashboardAction('rules');">
+            <span class="dashboardActionIcon"><i class="plus icon"></i></span>
+            <span class="dashboardActionCopy">
+                <span class="dashboardActionTitle">Create Proxy Rule</span>
+                <span class="dashboardActionDescription">Publish a hostname and route it to a service.</span>
+            </span>
+            <i class="arrow right icon dashboardActionArrow"></i>
+        </button>
+        <button type="button" class="dashboardActionTile" data-dashboard-permission="redirectset" onclick="openDashboardAction('redirectset', '#rurl');">
+            <span class="dashboardActionIcon"><i class="level up alternate icon"></i></span>
+            <span class="dashboardActionCopy">
+                <span class="dashboardActionTitle">Create Redirection</span>
+                <span class="dashboardActionDescription">Send a domain or URL path to a new destination.</span>
+            </span>
+            <i class="arrow right icon dashboardActionArrow"></i>
+        </button>
+        <button type="button" class="dashboardActionTile" data-dashboard-permission="httprp" onclick="openDashboardAction('httprp');">
+            <span class="dashboardActionIcon"><i class="edit icon"></i></span>
+            <span class="dashboardActionCopy">
+                <span class="dashboardActionTitle">Edit Proxy Rules</span>
+                <span class="dashboardActionDescription">Review, filter and update existing host routes.</span>
+            </span>
+            <i class="arrow right icon dashboardActionArrow"></i>
+        </button>
+        <button type="button" class="dashboardActionTile" data-dashboard-permission="cert" onclick="openDashboardAction('cert');">
+            <span class="dashboardActionIcon"><i class="lock icon"></i></span>
+            <span class="dashboardActionCopy">
+                <span class="dashboardActionTitle">Manage Certificates</span>
+                <span class="dashboardActionDescription">Check TLS certificates and expiration status.</span>
+            </span>
+            <i class="arrow right icon dashboardActionArrow"></i>
+        </button>
+        <button type="button" class="dashboardActionTile" data-dashboard-permission="access" onclick="openDashboardAction('access');">
+            <span class="dashboardActionIcon"><i class="shield alternate icon"></i></span>
+            <span class="dashboardActionCopy">
+                <span class="dashboardActionTitle">Access Control</span>
+                <span class="dashboardActionDescription">Manage allowlists, blocklists and access rules.</span>
+            </span>
+            <i class="arrow right icon dashboardActionArrow"></i>
+        </button>
+        <button type="button" class="dashboardActionTile" data-dashboard-permission="streamproxy" onclick="openDashboardAction('streamproxy');">
+            <span class="dashboardActionIcon"><i class="exchange icon"></i></span>
+            <span class="dashboardActionCopy">
+                <span class="dashboardActionTitle">Stream Proxy</span>
+                <span class="dashboardActionDescription">Configure TCP and UDP service routes.</span>
+            </span>
+            <i class="arrow right icon dashboardActionArrow"></i>
+        </button>
+    </div>
+</div>
+
+<div class="standardContainer dashboardTrafficControls" id="dashboardTrafficControls" hidden>
+    <section class="trafficModeCard" id="dashboardTrafficPanel" aria-live="polite">
+        <span class="trafficModeIcon"><i class="shield alternate icon"></i></span>
+        <div class="trafficModeCopy">
+            <span class="trafficModeBadge" id="dashboardTrafficBadge"><i class="circle icon"></i> Protection ready</span>
+            <h2 class="trafficModeTitle" id="dashboardTrafficTitle">Emergency traffic controls</h2>
+            <p class="trafficModeDescription" id="dashboardTrafficDescription">Under-attack mode shows a temporary protection page for the proxy domains you select.</p>
+            <div class="trafficTargetSummary" id="dashboardTrafficTargetSummary"></div>
+        </div>
+        <div class="trafficModeActions">
+            <button type="button" class="ui orange button" id="dashboardBlockTrafficButton" onclick="openDashboardTrafficDialog();">
+                <i class="shield icon"></i> Under attack? Block traffic…
+            </button>
+            <button type="button" class="ui basic red button" id="dashboardUnblockTrafficButton" onclick="unblockDashboardTraffic();" hidden>
+                <i class="check circle icon"></i> Unblock target traffic
+            </button>
+        </div>
+    </section>
+</div>
+
+<div class="ui modal dashboardTrafficModal" id="dashboardTrafficModal" role="dialog" aria-modal="true" aria-labelledby="dashboardTrafficModalTitle">
+    <div class="header" id="dashboardTrafficModalTitle"><i class="shield icon"></i> Select proxy domains</div>
+    <div class="content">
+        <p>Choose the host rules that should show the under-attack protection page. Normal proxy traffic resumes when you unblock them.</p>
+        <div class="trafficTargetToolbar">
+            <div class="ui small input">
+                <input type="search" id="dashboardTrafficTargetSearch" placeholder="Filter domains">
+            </div>
+            <div>
+                <button type="button" class="ui mini basic button" onclick="selectDashboardTrafficTargets(true);">Select all</button>
+                <button type="button" class="ui mini basic button" onclick="selectDashboardTrafficTargets(false);">Clear</button>
+            </div>
+        </div>
+        <div class="trafficTargetList" id="dashboardTrafficTargetList">
+            <div class="ui active inline loader"></div> Loading proxy domains…
+        </div>
+        <div class="trafficTargetState" id="dashboardTrafficSelectedCount" aria-live="polite">0 selected</div>
+    </div>
+    <div class="actions">
+        <button type="button" class="ui basic button" onclick="closeDashboardTrafficDialog();">Cancel</button>
+        <button type="button" class="ui orange button" id="dashboardApplyTrafficButton" onclick="blockDashboardTraffic();">
+            <i class="shield icon"></i> Enable protection
+        </button>
+    </div>
+</div>
 
 <!-- Server Status Hero Banner -->
 <div class="standardContainer nobottom">
@@ -415,25 +786,26 @@
     </div>
 </div>
 
-<!-- Traffic Flow Diagram (left) + Realtime Network In / Out (right) -->
+<!-- Full-width traffic flow diagram and server-wide network charts -->
 <div class="standardContainer nobottom">
     <div class="statusTopRow">
-        <!-- Left: Architectural flow diagram -->
+        <!-- Domain-filterable traffic flow diagram -->
         <div class="statusFlowCol">
             <div id="trafficFlowDiagramWrapper">
                 <iframe id="trafficFlowDiagram" src="snippet/trafficFlowDiagram.html" allowfullscreen></iframe>
             </div>
         </div>
-        <!-- Right: Realtime network input (top) / output (bottom) -->
+        <!-- Interface throughput remains server-wide; per-domain metrics are in the diagram -->
         <div class="statusNetCol">
             <div class="dashboard-card">
                 <div class="netCardHeader">
                     <span class="netIconBadge netIn"><i class="download icon"></i></span>
                     <div>
-                        <div class="netCardTitle">Realtime Network Input</div>
+                        <div class="netCardTitle">Server-wide Network Input</div>
                         <div class="realtimeNetValue" id="netInValue">0 bps</div>
                     </div>
                 </div>
+                <div class="cardSubtitle">All network interfaces · incoming traffic</div>
                 <div class="realtimeChartWrapper">
                     <canvas id="networkInChart"></canvas>
                 </div>
@@ -442,10 +814,11 @@
                 <div class="netCardHeader">
                     <span class="netIconBadge netOut"><i class="upload icon"></i></span>
                     <div>
-                        <div class="netCardTitle">Realtime Network Output</div>
+                        <div class="netCardTitle">Server-wide Network Output</div>
                         <div class="realtimeNetValue" id="netOutValue">0 bps</div>
                     </div>
                 </div>
+                <div class="cardSubtitle">All network interfaces · outgoing traffic</div>
                 <div class="realtimeChartWrapper">
                     <canvas id="networkOutChart"></canvas>
                 </div>
@@ -1217,7 +1590,7 @@
     }
 
     function fetchNetIOData(){
-        if (netIOFetching || !netIOChartInitialized){
+        if (document.hidden || netIOFetching || !netIOChartInitialized){
             return;
         }
         netIOFetching = true;
@@ -1248,11 +1621,11 @@
 
                 if (networkInChart != undefined){
                     networkInChart.data.datasets[0].data = rxValues;
-                    networkInChart.update();
+                    networkInChart.update("none");
                 }
                 if (networkOutChart != undefined){
                     networkOutChart.data.datasets[0].data = txValues;
-                    networkOutChart.update();
+                    networkOutChart.update("none");
                 }
             },
             complete: function(){
@@ -1264,12 +1637,220 @@
     /*
         Initialization & Refresh Timers
     */
+    let dashboardProxyTargets = [];
+    let dashboardTrafficControlsAvailable = false;
+    let dashboardTrafficRequestPending = false;
+
+    function openDashboardAction(tabID, focusSelector) {
+        openTabById(tabID);
+        if (focusSelector) {
+            setTimeout(function() {
+                let target = $(focusSelector);
+                if (target.length > 0) {
+                    target[0].scrollIntoView({ behavior: "smooth", block: "center" });
+                    target.trigger("focus");
+                }
+            }, 500);
+        }
+    }
+
+    function initializeDashboardActions() {
+        $.get("/api/auth/myPermissions", function(permissions) {
+            if (!Array.isArray(permissions)) {
+                return;
+            }
+            $("#status .dashboardActionTile").each(function() {
+                let permission = $(this).attr("data-dashboard-permission");
+                $(this).toggle(permissions.indexOf(permission) !== -1);
+            });
+            dashboardTrafficControlsAvailable = permissions.indexOf("httprp") !== -1;
+            $("#dashboardTrafficControls").prop("hidden", !dashboardTrafficControlsAvailable);
+            if (dashboardTrafficControlsAvailable) {
+                refreshDashboardTrafficTargets();
+            }
+        });
+    }
+
+    function refreshDashboardTrafficTargets() {
+        if (!dashboardTrafficControlsAvailable || dashboardTrafficRequestPending) {
+            return;
+        }
+        dashboardTrafficRequestPending = true;
+        $.ajax({
+            url: "/api/proxy/list?type=host",
+            timeout: 8000,
+            success: function(targets) {
+                if (!Array.isArray(targets)) {
+                    $("#dashboardTrafficDescription").text("Unable to load proxy domains for traffic protection.");
+                    return;
+                }
+                dashboardProxyTargets = targets;
+                let attacked = targets.filter(function(target) { return target.UnderAttack; });
+                let panel = $("#dashboardTrafficPanel");
+                panel.toggleClass("is-active", attacked.length > 0);
+                if (attacked.length > 0) {
+                    $("#dashboardTrafficControls").insertBefore(".dashboardWelcome");
+                } else {
+                    $("#dashboardTrafficControls").insertAfter(".dashboardWelcome");
+                }
+                $("#dashboardTrafficBadge").html(attacked.length > 0
+                    ? '<i class="circle icon"></i> Protection active'
+                    : '<i class="circle icon"></i> Protection ready');
+                $("#dashboardTrafficTitle").text(attacked.length > 0
+                    ? "Under-attack protection is active"
+                    : "Emergency traffic controls");
+                $("#dashboardTrafficDescription").text(attacked.length > 0
+                    ? attacked.length + " proxy domain(s) are showing the protection page. Unblock them to restore normal traffic."
+                    : "Under-attack mode shows a temporary protection page for the proxy domains you select.");
+                let summary = $("#dashboardTrafficTargetSummary").empty();
+                attacked.forEach(function(target) {
+                    summary.append($("<span>").addClass("trafficTargetChip").text(target.RootOrMatchingDomain));
+                });
+                $("#dashboardUnblockTrafficButton").prop("hidden", attacked.length === 0);
+                $("#dashboardBlockTrafficButton").prop("disabled", targets.length === 0);
+                if (targets.length === 0) {
+                    $("#dashboardTrafficDescription").text("No HTTP proxy domains are available to protect.");
+                }
+            },
+            error: function() {
+                $("#dashboardTrafficPanel").addClass("is-active");
+                $("#dashboardTrafficBadge").text("Status unavailable");
+                $("#dashboardTrafficTitle").text("Unable to verify traffic status");
+                $("#dashboardTrafficDescription").text("Unable to load proxy domains. Check your HTTP Proxy permissions and try again.");
+                $("#dashboardBlockTrafficButton").prop("disabled", true);
+                $("#dashboardUnblockTrafficButton").prop("hidden", true);
+            },
+            complete: function() {
+                dashboardTrafficRequestPending = false;
+            }
+        });
+    }
+
+    function renderDashboardTrafficTargets() {
+        let targetList = $("#dashboardTrafficTargetList").empty();
+        if (dashboardProxyTargets.length === 0) {
+            targetList.append($("<div>").addClass("ui message").text("No HTTP proxy domains are available."));
+            return;
+        }
+        dashboardProxyTargets.forEach(function(target) {
+            let label = $("<label>").addClass("trafficTargetOption");
+            let checkbox = $("<input>").attr({
+                type: "checkbox",
+                value: target.RootOrMatchingDomain,
+                "aria-label": "Select " + target.RootOrMatchingDomain
+            });
+            let name = $("<span>").addClass("trafficTargetOptionName").text(target.RootOrMatchingDomain);
+            let state = $("<span>").addClass("trafficTargetState").text(target.UnderAttack ? "Already protected" : "Normal traffic");
+            label.append(checkbox, name, state);
+            targetList.append(label);
+        });
+        updateDashboardTrafficSelectionCount();
+    }
+
+    function openDashboardTrafficDialog() {
+        renderDashboardTrafficTargets();
+        $("#dashboardTrafficTargetSearch").val("");
+        $("#dashboardTrafficTargetList .trafficTargetOption").show();
+        $("#dashboardTrafficModal").modal({ closable: true, autofocus: false }).modal("show");
+        refreshDashboardTrafficTargetsForDialog();
+    }
+
+    function refreshDashboardTrafficTargetsForDialog() {
+        $.get("/api/proxy/list?type=host", function(targets) {
+            if (!Array.isArray(targets)) {
+                $("#dashboardTrafficTargetList").empty().append(
+                    $("<div>").addClass("ui negative message").text("Unable to load proxy domains.")
+                );
+                return;
+            }
+            dashboardProxyTargets = targets;
+            renderDashboardTrafficTargets();
+        }).fail(function() {
+            $("#dashboardTrafficTargetList").empty().append(
+                $("<div>").addClass("ui negative message").text("Unable to load proxy domains.")
+            );
+        });
+    }
+
+    function closeDashboardTrafficDialog() {
+        $("#dashboardTrafficModal").modal("hide");
+    }
+
+    function selectDashboardTrafficTargets(checked) {
+        $("#dashboardTrafficTargetList input[type='checkbox']").prop("checked", checked);
+        updateDashboardTrafficSelectionCount();
+    }
+
+    function updateDashboardTrafficSelectionCount() {
+        let count = $("#dashboardTrafficTargetList input[type='checkbox']:checked").length;
+        $("#dashboardTrafficSelectedCount").text(count + " selected");
+        $("#dashboardApplyTrafficButton").prop("disabled", count === 0);
+    }
+
+    function blockDashboardTraffic() {
+        let domains = $("#dashboardTrafficTargetList input[type='checkbox']:checked").map(function() {
+            return this.value;
+        }).get();
+        if (domains.length === 0) {
+            return;
+        }
+        if (!confirm("Enable under-attack protection for " + domains.length + " selected domain(s)?")) {
+            return;
+        }
+        setDashboardTrafficMode(domains, true);
+    }
+
+    function unblockDashboardTraffic() {
+        let domains = dashboardProxyTargets.filter(function(target) { return target.UnderAttack; })
+            .map(function(target) { return target.RootOrMatchingDomain; });
+        if (domains.length === 0) {
+            refreshDashboardTrafficTargets();
+            return;
+        }
+        if (!confirm("Restore normal traffic for " + domains.length + " protected domain(s)?")) {
+            return;
+        }
+        setDashboardTrafficMode(domains, false);
+    }
+
+    function setDashboardTrafficMode(domains, enable) {
+        $.cjax({
+            url: "/api/proxy/underAttack",
+            method: "POST",
+            data: { domains: domains.join(","), enable: enable },
+            success: function(data) {
+                if (data.error !== undefined) {
+                    msgbox(data.error, false);
+                    return;
+                }
+                msgbox(enable ? "Under-attack protection enabled" : "Normal traffic restored");
+                closeDashboardTrafficDialog();
+                refreshDashboardTrafficTargets();
+                if ($("#httprp").is(":visible")) {
+                    listProxyEndpoints();
+                }
+            },
+            error: function() {
+                msgbox("Unable to update traffic protection. Please try again.", false);
+            }
+        });
+    }
+
+    $("#dashboardTrafficTargetSearch").on("input", function() {
+        let query = $(this).val().toLowerCase();
+        $("#dashboardTrafficTargetList .trafficTargetOption").each(function() {
+            $(this).toggle($(this).text().toLowerCase().includes(query));
+        });
+    });
+    $("#dashboardTrafficTargetList").on("change", "input[type='checkbox']", updateDashboardTrafficSelectionCount);
+
     function initStatusDashboard(){
         updateDashboardOverview();
         updateVisitorLocations();
         updatePathsAndMethods();
         updateCertOverview();
         updateSystemResources();
+        initializeDashboardActions();
     }
 
     initNetIOCharts();
@@ -1282,6 +1863,7 @@
         updatePathsAndMethods();
         updateCertOverview();
     }, 60000);
+    setInterval(refreshDashboardTrafficTargets, 15000);
 
     //Resize charts when switching back to this tab
     tabSwitchEventBind["status"] = function(){

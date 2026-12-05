@@ -21,6 +21,7 @@ func GetDefaultAuthenticationProvider() *AuthenticationProvider {
 		BasicAuthCredentials:              []*BasicAuthCredentials{},
 		BasicAuthExceptionRules:           []*BasicAuthExceptionRule{},
 		BasicAuthGroupIDs:                 []string{},
+		LDAPUserFilter:                    defaultLDAPUserFilter,
 		ForwardAuthURL:                    "",
 		ForwardAuthResponseHeaders:        []string{},
 		ForwardAuthResponseClientHeaders:  []string{},
